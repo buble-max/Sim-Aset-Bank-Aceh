@@ -1,0 +1,364 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("MIGRATION_DATABASE_URL")
+}
+
+enum UnitType {
+  KANTOR_PUSAT
+  KANTOR_CABANG
+  DIVISI
+}
+
+enum UserRole {
+  ADMIN_ASET
+  STAF_UNIT
+  KEPALA_BAGIAN
+  AUDITOR
+}
+
+enum AssetCondition {
+  BAIK
+  RUSAK_RINGAN
+  RUSAK_BERAT
+}
+
+enum AssetStatus {
+  AKTIF
+  DALAM_PERBAIKAN
+  DIHAPUSKAN
+}
+
+enum RequestType {
+  MUTASI
+  PERBAIKAN
+  PENGHAPUSAN
+}
+
+enum RequestStatus {
+  MENUNGGU_PERSETUJUAN
+  DISETUJUI
+  DITOLAK
+  DIEKSEKUSI
+  DIBATALKAN
+}
+
+enum MaintenanceType {
+  TERJADWAL
+  PERBAIKAN
+}
+
+enum MaintenanceStatus {
+  DIJADWALKAN
+  DALAM_PROSES
+  SELESAI
+  DIBATALKAN
+}
+
+enum DamageSeverity {
+  RUSAK_RINGAN
+  RUSAK_BERAT
+}
+
+enum DamageReportStatus {
+  DILAPORKAN
+  DITINDAKLANJUTI
+  SELESAI
+}
+
+model Unit {
+  id           String     @id @default(cuid())
+  code         String     @unique
+  name         String
+  type         UnitType
+  parentUnitId String?    @map("parent_unit_id")
+  address      String?
+  isActive     Boolean    @default(true) @map("is_active")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+
+  parentUnit      Unit?           @relation("UnitHierarchy", fields: [parentUnitId], references: [id])
+  childUnits      Unit[]          @relation("UnitHierarchy")
+  locations       Location[]
+  users           User[]
+  assets          Asset[]
+  requestsFrom    AssetRequest[]  @relation("RequestFromUnit")
+  requestsTo      AssetRequest[]  @relation("RequestToUnit")
+  mutationsFrom   AssetMutation[] @relation("MutationFromUnit")
+  mutationsTo     AssetMutation[] @relation("MutationToUnit")
+
+  @@index([parentUnitId])
+  @@map("units")
+}
+
+model Location {
+  id        String   @id @default(cuid())
+  unitId    String   @map("unit_id")
+  code      String
+  name      String
+  floor     String?
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  unit          Unit            @relation(fields: [unitId], references: [id])
+  assets        Asset[]
+  requestsFrom  AssetRequest[]  @relation("RequestFromLocation")
+  requestsTo    AssetRequest[]  @relation("RequestToLocation")
+  mutationsFrom AssetMutation[] @relation("MutationFromLocation")
+  mutationsTo   AssetMutation[] @relation("MutationToLocation")
+
+  @@unique([unitId, code])
+  @@index([unitId])
+  @@map("locations")
+}
+
+model AssetCategory {
+  id                     String   @id @default(cuid())
+  code                   String   @unique
+  name                   String
+  defaultUsefulLifeYears Int      @map("default_useful_life_years")
+  description            String?
+  createdAt              DateTime @default(now()) @map("created_at")
+  updatedAt              DateTime @updatedAt @map("updated_at")
+
+  assets Asset[]
+
+  @@map("asset_categories")
+}
+
+model User {
+  id           String    @id @default(cuid())
+  nip          String    @unique
+  name         String
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  role         UserRole
+  unitId       String    @map("unit_id")
+  isActive     Boolean   @default(true) @map("is_active")
+  lastLoginAt  DateTime? @map("last_login_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  unit               Unit                @relation(fields: [unitId], references: [id])
+  sessions           Session[]
+  createdAssets      Asset[]             @relation("AssetCreatedBy")
+  submittedRequests  AssetRequest[]      @relation("RequestSubmittedBy")
+  reviewedRequests   AssetRequest[]      @relation("RequestReviewedBy")
+  executedRequests   AssetRequest[]      @relation("RequestExecutedBy")
+  executedMutations  AssetMutation[]     @relation("MutationExecutedBy")
+  handledMaintenance MaintenanceRecord[] @relation("MaintenanceHandledBy")
+  damageReports      DamageReport[]      @relation("DamageReportedBy")
+  verifiedDamages    DamageReport[]      @relation("DamageVerifiedBy")
+  auditLogs          AuditLog[]
+
+  @@index([unitId])
+  @@index([role])
+  @@map("users")
+}
+
+model Session {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique @map("token_hash")
+  userId    String    @map("user_id")
+  ipAddress String?   @map("ip_address")
+  userAgent String?   @map("user_agent")
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model Asset {
+  id              String         @id @default(cuid())
+  assetCode       String         @unique @map("asset_code")
+  qrToken         String         @unique @map("qr_token")
+  name            String
+  categoryId      String         @map("category_id")
+  brand           String
+  model           String?
+  specifications  String?
+  serialNumber    String?        @map("serial_number")
+  acquisitionDate DateTime       @map("acquisition_date") @db.Date
+  acquisitionCost Decimal        @map("acquisition_cost") @db.Decimal(15, 2)
+  usefulLifeYears Int            @map("useful_life_years")
+  residualValue   Decimal        @default(0) @map("residual_value") @db.Decimal(15, 2)
+  condition       AssetCondition @default(BAIK)
+  status          AssetStatus    @default(AKTIF)
+  unitId          String         @map("unit_id")
+  locationId      String         @map("location_id")
+  holderName      String         @map("holder_name")
+  notes           String?
+  disposedAt      DateTime?      @map("disposed_at")
+  createdById     String         @map("created_by_id")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+
+  category           AssetCategory       @relation(fields: [categoryId], references: [id])
+  unit               Unit                @relation(fields: [unitId], references: [id])
+  location           Location            @relation(fields: [locationId], references: [id])
+  createdBy          User                @relation("AssetCreatedBy", fields: [createdById], references: [id])
+  requests           AssetRequest[]
+  mutations          AssetMutation[]
+  maintenanceRecords MaintenanceRecord[]
+  damageReports      DamageReport[]
+
+  @@index([unitId])
+  @@index([locationId])
+  @@index([categoryId])
+  @@index([condition])
+  @@index([status])
+  @@map("assets")
+}
+
+model AssetRequest {
+  id                String          @id @default(cuid())
+  requestNumber     String          @unique @map("request_number")
+  type              RequestType
+  assetId           String          @map("asset_id")
+  status            RequestStatus   @default(MENUNGGU_PERSETUJUAN)
+  requestedById     String          @map("requested_by_id")
+  reason            String
+  reportedCondition AssetCondition? @map("reported_condition")
+
+  fromUnitId     String? @map("from_unit_id")
+  fromLocationId String? @map("from_location_id")
+  fromHolder     String? @map("from_holder")
+  toUnitId       String? @map("to_unit_id")
+  toLocationId   String? @map("to_location_id")
+  toHolder       String? @map("to_holder")
+
+  reviewedById   String?   @map("reviewed_by_id")
+  reviewedAt     DateTime? @map("reviewed_at")
+  reviewNotes    String?   @map("review_notes")
+  executedById   String?   @map("executed_by_id")
+  executedAt     DateTime? @map("executed_at")
+  executionNotes String?   @map("execution_notes")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  asset              Asset               @relation(fields: [assetId], references: [id])
+  requestedBy        User                @relation("RequestSubmittedBy", fields: [requestedById], references: [id])
+  reviewedBy         User?               @relation("RequestReviewedBy", fields: [reviewedById], references: [id])
+  executedBy         User?               @relation("RequestExecutedBy", fields: [executedById], references: [id])
+  fromUnit           Unit?               @relation("RequestFromUnit", fields: [fromUnitId], references: [id])
+  fromLocation       Location?           @relation("RequestFromLocation", fields: [fromLocationId], references: [id])
+  toUnit             Unit?               @relation("RequestToUnit", fields: [toUnitId], references: [id])
+  toLocation         Location?           @relation("RequestToLocation", fields: [toLocationId], references: [id])
+  mutation           AssetMutation?
+  maintenanceRecords MaintenanceRecord[]
+  damageReports      DamageReport[]
+
+  @@index([assetId])
+  @@index([status])
+  @@index([type])
+  @@index([requestedById])
+  @@map("asset_requests")
+}
+
+model AssetMutation {
+  id             String   @id @default(cuid())
+  assetId        String   @map("asset_id")
+  requestId      String   @unique @map("request_id")
+  fromUnitId     String   @map("from_unit_id")
+  fromLocationId String   @map("from_location_id")
+  fromHolder     String   @map("from_holder")
+  toUnitId       String   @map("to_unit_id")
+  toLocationId   String   @map("to_location_id")
+  toHolder       String   @map("to_holder")
+  mutatedAt      DateTime @default(now()) @map("mutated_at")
+  executedById   String   @map("executed_by_id")
+  notes          String?
+
+  asset        Asset        @relation(fields: [assetId], references: [id])
+  request      AssetRequest @relation(fields: [requestId], references: [id])
+  fromUnit     Unit         @relation("MutationFromUnit", fields: [fromUnitId], references: [id])
+  fromLocation Location     @relation("MutationFromLocation", fields: [fromLocationId], references: [id])
+  toUnit       Unit         @relation("MutationToUnit", fields: [toUnitId], references: [id])
+  toLocation   Location     @relation("MutationToLocation", fields: [toLocationId], references: [id])
+  executedBy   User         @relation("MutationExecutedBy", fields: [executedById], references: [id])
+
+  @@index([assetId])
+  @@index([mutatedAt])
+  @@map("asset_mutations")
+}
+
+model MaintenanceRecord {
+  id             String            @id @default(cuid())
+  assetId        String            @map("asset_id")
+  requestId      String?           @map("request_id")
+  type           MaintenanceType
+  status         MaintenanceStatus @default(DIJADWALKAN)
+  scheduledDate  DateTime          @map("scheduled_date") @db.Date
+  completedDate  DateTime?         @map("completed_date") @db.Date
+  vendorName     String?           @map("vendor_name")
+  description    String
+  cost           Decimal           @default(0) @db.Decimal(15, 2)
+  conditionAfter AssetCondition?   @map("condition_after")
+  handledById    String            @map("handled_by_id")
+  createdAt      DateTime          @default(now()) @map("created_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
+
+  asset     Asset         @relation(fields: [assetId], references: [id])
+  request   AssetRequest? @relation(fields: [requestId], references: [id])
+  handledBy User          @relation("MaintenanceHandledBy", fields: [handledById], references: [id])
+
+  @@index([assetId])
+  @@index([status])
+  @@index([scheduledDate])
+  @@map("maintenance_records")
+}
+
+model DamageReport {
+  id                String             @id @default(cuid())
+  assetId           String             @map("asset_id")
+  reportedById      String             @map("reported_by_id")
+  severity          DamageSeverity
+  description       String
+  status            DamageReportStatus @default(DILAPORKAN)
+  verifiedById      String?            @map("verified_by_id")
+  verifiedAt        DateTime?          @map("verified_at")
+  verificationNotes String?            @map("verification_notes")
+  linkedRequestId   String?            @map("linked_request_id")
+  createdAt         DateTime           @default(now()) @map("created_at")
+  updatedAt         DateTime           @updatedAt @map("updated_at")
+
+  asset         Asset         @relation(fields: [assetId], references: [id])
+  reportedBy    User          @relation("DamageReportedBy", fields: [reportedById], references: [id])
+  verifiedBy    User?         @relation("DamageVerifiedBy", fields: [verifiedById], references: [id])
+  linkedRequest AssetRequest? @relation(fields: [linkedRequestId], references: [id])
+
+  @@index([assetId])
+  @@index([status])
+  @@map("damage_reports")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?  @map("actor_id")
+  actorLabel String   @map("actor_label")
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String   @map("entity_id")
+  summary    String
+  notes      String?
+  metadata   Json?
+  ipAddress  String?  @map("ip_address")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  actor User? @relation(fields: [actorId], references: [id])
+
+  @@index([action])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
