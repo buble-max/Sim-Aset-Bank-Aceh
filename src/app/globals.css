@@ -1,0 +1,104 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   3-Layer Design System Tokens — PT Bank Aceh Syariah (WCAG 2.2 AA >= 4.5:1)
+   Layer 1: Primitives -> Layer 2: Semantic -> Layer 3: Component
+   ========================================================================== */
+
+:root {
+  /* Layer 1: Primitive Palette */
+  --primitive-emerald-900: #003d23;
+  --primitive-emerald-800: #005230;
+  --primitive-emerald-700: #006b3f;
+  --primitive-emerald-600: #047857;
+  --primitive-emerald-50: #ecfdf5;
+
+  --primitive-gold-700: #a16207;
+  --primitive-gold-50: #fefce8;
+
+  --primitive-slate-950: #020617;
+  --primitive-slate-900: #0f172a;
+  --primitive-slate-700: #334155;
+  --primitive-slate-600: #475569;
+  --primitive-slate-400: #94a3b8;
+  --primitive-slate-200: #e2e8f0;
+  --primitive-slate-100: #f1f5f9;
+  --primitive-slate-50: #f8fafc;
+  --primitive-white: #ffffff;
+
+  --primitive-amber-700: #b45309;
+  --primitive-amber-50: #fffbeb;
+  --primitive-red-700: #b91c1c;
+  --primitive-red-50: #fef2f2;
+
+  /* Layer 2: Semantic Tokens */
+  --color-brand-primary: var(--primitive-emerald-700);
+  --color-brand-primary-hover: var(--primitive-emerald-800);
+  --color-brand-primary-dark: var(--primitive-emerald-900);
+  --color-brand-accent: var(--primitive-gold-700);
+  --color-brand-accent-soft: var(--primitive-gold-50);
+
+  --color-bg-canvas: var(--primitive-slate-50);
+  --color-bg-surface: var(--primitive-white);
+  --color-bg-subtle: var(--primitive-slate-100);
+  --color-border: var(--primitive-slate-200);
+
+  --color-text-primary: var(--primitive-slate-900);
+  --color-text-secondary: var(--primitive-slate-600);
+  --color-text-muted: var(--primitive-slate-700);
+
+  --color-status-success-fg: var(--primitive-emerald-600);
+  --color-status-success-bg: var(--primitive-emerald-50);
+  --color-status-warning-fg: var(--primitive-amber-700);
+  --color-status-warning-bg: var(--primitive-amber-50);
+  --color-status-danger-fg: var(--primitive-red-700);
+  --color-status-danger-bg: var(--primitive-red-50);
+
+  /* Layer 3: Component Tokens */
+  --sidebar-bg: var(--primitive-emerald-900);
+  --sidebar-fg: #f8fafc;
+  --card-radius: 0.75rem;
+  --control-radius: 0.5rem;
+  --focus-ring: 0 0 0 3px rgba(0, 107, 63, 0.28);
+}
+
+@theme inline {
+  --font-sans: var(--font-ibm-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-ibm-plex-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+body {
+  background-color: var(--color-bg-canvas);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand-primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+}
