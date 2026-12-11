@@ -45,9 +45,13 @@ Variabel utama:
 
 Ikuti urutan langkah berikut secara berurutan pada server produksi:
 
-### 1. Siapkan Database & Pembatasan Jaringan PostgreSQL
+### 1. Siapkan Database, Enkripsi TLS (`sslmode`), & Pembatasan Jaringan PostgreSQL
 - Buat database `asset_bank` di PostgreSQL.
 - **Pembatasan Port DB:** Batasi port PostgreSQL (`5432`) hanya ke `127.0.0.1` atau jaringan LAN/VLAN internal aplikasi (jangan pernah mengekspos port `5432` ke internet publik). Atur `listen_addresses` pada `postgresql.conf`, aturan firewall (`ufw`/`nftables`), dan `pg_hba.conf` dengan autentikasi `scram-sha-256`.
+- **Saran `sslmode` untuk Koneksi DB di Luar Host yang Sama:** Apabila server aplikasi dan server PostgreSQL berada di host terpisah (LAN/VLAN internal maupun antar-server), aktifkan TLS pada PostgreSQL (`ssl = on`, aturan `hostssl` di `pg_hba.conf`) dan tambahkan parameter `sslmode` pada `DATABASE_URL` dan `MIGRATION_DATABASE_URL`:
+  - Minimum (enkripsi transport wajib): `?sslmode=require`
+  - Direkomendasikan (mencegah MITM dengan verifikasi sertifikat CA & hostname): `?sslmode=verify-full&sslrootcert=/etc/ssl/certs/pg-ca.crt`
+  - Contoh placeholder: `postgresql://APP_USER:APP_PASSWORD@DB_HOST:5432/asset_bank?sslmode=verify-full&sslrootcert=/etc/ssl/certs/pg-ca.crt`
 
 ### 2. Jalankan Migrasi Menggunakan Role Pemilik Skema (`MIGRATION_DATABASE_URL`)
 ```bash
@@ -71,15 +75,15 @@ Ringkasan hak `asset_bank_app`:
 
 Buat akun privileged (`ADMIN_ASET`, `KEPALA_BAGIAN`, `AUDITOR`) dengan password kuat (minimal 10 karakter, kombinasi huruf besar, huruf kecil, angka, dan simbol) melalui CLI resmi:
 ```bash
-bun run user:privileged create \
-  --nip=198501012010011001 \
-  --name="Nama Kepala Bagian" \
-  --email=kabag@bankaceh.co.id \
-  --role=KEPALA_BAGIAN \
-  --unit=KP-UMUM \
-  --password="GantiPasswordKuat!2026"
+bun run user:privileged --action create \
+  --nip 198501012010011001 \
+  --name "Nama Kepala Bagian" \
+  --email kabag@contoh-bank.id \
+  --role KEPALA_BAGIAN \
+  --unit-code KP-UMUM \
+  --password "<GANTI_PASSWORD_KUAT>"
 ```
-Perintah lain yang didukung CLI: `set-role`, `deactivate`, `activate`. Setiap perubahan dicatat ke `audit_logs`.
+Perintah lain yang didukung CLI (`--action`): `set-role`, `deactivate`, `activate`. Setiap perubahan dicatat ke `audit_logs`.
 
 ### 5. Build & Jalankan Aplikasi dengan Role `asset_bank_app`
 Pastikan `DATABASE_URL` pada environment runtime menunjuk ke user **`asset_bank_app`** dan `NODE_ENV=production`:
@@ -126,16 +130,88 @@ aset.contoh-bank.id {
 
 ---
 
-## Strategi Backup & Pemulihan Database
+## Prosedur Backup, Restore, & Uji Restore PostgreSQL
 
-Karena `audit_logs` bersifat *append-only* dan menyimpan jejak audit perbankan, jadwalkan backup harian terenkripsi di luar server aplikasi:
+Karena `audit_logs` bersifat *append-only* dan menyimpan jejak audit perbankan, jadwalkan backup harian terenkripsi di luar server aplikasi dan lakukan uji restore berkala.
 
+### 1. Prosedur Backup (`pg_dump`)
+Jalankan backup harian (mis. cron `02:00 WIB`) menggunakan role pemilik skema / backup (`MIGRATION_DATABASE_URL`):
 ```bash
-# Backup harian (cron 02:00 WIB) memakai role backup/pemilik skema
-pg_dump --format=custom --no-owner --file=/var/backups/sim-aset/asset_bank_$(date +%F).dump "$MIGRATION_DATABASE_URL"
+# Buat backup format custom (terkompresi, mendukung restore selektif & konsisten)
+pg_dump \
+  --format=custom \
+  --no-owner \
+  --no-privileges \
+  --file="/var/backups/sim-aset/asset_bank_$(date +%F).dump" \
+  "$MIGRATION_DATABASE_URL"
+
+# Verifikasi integritas arsip dump sebelum disimpan/diunggah
+pg_restore --list "/var/backups/sim-aset/asset_bank_$(date +%F).dump" > /dev/null
 ```
 - Simpan retensi minimal 30 hari harian + 12 bulan bulanan di penyimpanan terpisah dengan enkripsi *at-rest*.
-- Uji prosedur `pg_restore` secara berkala ke database staging terpisah (bukan `asset_bank`).
+
+### 2. Prosedur Restore (`pg_restore`)
+Untuk memulihkan ke database baru (mis. saat disaster recovery):
+```bash
+# 1. Buat database kosong dengan pemilik skema
+createdb -h "$DB_HOST" -U "$MIGRATION_USER" asset_bank_recovered
+
+# 2. Pulihkan skema, data, trigger, dan constraint dari file dump
+pg_restore \
+  --clean \
+  --if-exists \
+  --no-owner \
+  --no-privileges \
+  --single-transaction \
+  --dbname="postgresql://${MIGRATION_USER}:${MIGRATION_PASSWORD}@${DB_HOST}:5432/asset_bank_recovered?sslmode=require" \
+  "/var/backups/sim-aset/asset_bank_YYYY-MM-DD.dump"
+
+# 3. Terapkan ulang hak terbatas untuk role aplikasi asset_bank_app
+MIGRATION_DATABASE_URL="postgresql://${MIGRATION_USER}:${MIGRATION_PASSWORD}@${DB_HOST}:5432/asset_bank_recovered?sslmode=require" \
+  bun run db:setup-roles
+```
+
+### 3. Langkah Uji Restore Berkala (Minimal Sebulan Sekali)
+Jangan pernah menguji restore ke database `asset_bank` produksi. Gunakan database sementara `asset_bank_restore_test`:
+1. Buat database sementara `asset_bank_restore_test` lalu jalankan `pg_restore` dari arsip dump terbaru menggunakan langkah di atas.
+2. Jalankan kueri verifikasi integritas data, trigger *append-only*, constraint SoD, dan hak `asset_bank_app`:
+   ```sql
+   -- 1) Pastikan jumlah baris aset & log audit sesuai catatan backup
+   SELECT (SELECT count(*) FROM assets) AS total_assets,
+          (SELECT count(*) FROM audit_logs) AS total_audit_logs;
+
+   -- 2) Pastikan kedua trigger append-only pada audit_logs terpulihkan
+   SELECT tgname FROM pg_trigger
+   WHERE tgrelid = 'public.audit_logs'::regclass AND NOT tgisinternal;
+   -- Wajib muncul: trg_audit_logs_no_update_delete dan trg_audit_logs_no_truncate
+
+   -- 3) Pastikan ketiga CHECK constraint SoD terpulihkan
+   SELECT conname FROM pg_constraint
+   WHERE conname IN (
+     'chk_asset_requests_reviewer_not_requester',
+     'chk_asset_requests_executor_not_reviewer',
+     'chk_maintenance_perbaikan_requires_request'
+   );
+
+   -- 4) Pastikan role asset_bank_app hanya punya SELECT/INSERT pada audit_logs
+   SELECT table_name, privilege_type FROM information_schema.role_table_grants
+   WHERE grantee = 'asset_bank_app' AND table_name = 'audit_logs';
+   ```
+3. Catat hasil uji restore (tanggal, file dump, waktu pemulihan/RTO, hasil kueri) di log operasional, lalu hapus database sementara:
+   ```bash
+   dropdb -h "$DB_HOST" -U "$MIGRATION_USER" asset_bank_restore_test
+   ```
+
+---
+
+## Keputusan Desain yang Disengaja
+
+1. **Pemohon Boleh Menjadi Eksekutor dengan Persetujuan Independen di Tengah:** `ADMIN_ASET` diperbolehkan mengajukan `MUTASI`, `PERBAIKAN`, atau `PENGHAPUSAN` untuk aset operasional. Pengajuan tersebut **wajib** disetujui secara independen oleh `KEPALA_BAGIAN` (`chk_asset_requests_reviewer_not_requester`: `reviewed_by_id <> requested_by_id`), baru kemudian dieksekusi oleh `ADMIN_ASET` (`chk_asset_requests_executor_not_reviewer`: `executed_by_id <> reviewed_by_id`). Dengan demikian, tidak ada satu pihak pun yang dapat menyetujui pengajuannya sendiri maupun mengeksekusi tanpa otorisasi `KEPALA_BAGIAN`.
+2. **Manajemen Akun Privileged Hanya Lewat CLI (Anti-Eskalasi Privilese):** `ADMIN_ASET` melalui antarmuka web/API hanya boleh membuat, mengubah, mengaktifkan, atau menonaktifkan akun `STAF_UNIT`, dan dilarang mengubah akunnya sendiri. Pembuatan dan perubahan peran `KEPALA_BAGIAN`, `AUDITOR`, dan `ADMIN_ASET` sengaja dibatasi hanya melalui CLI pengelola sistem (`scripts/manage-privileged-user.ts`) untuk menutup celah pembuatan akun penyetuju palsu.
+3. **Log Audit `audit_logs` Append-Only Absolut:** Tabel `audit_logs` diproteksi oleh trigger `BEFORE UPDATE OR DELETE`, trigger `BEFORE TRUNCATE`, serta hak minimal `asset_bank_app` (`SELECT, INSERT` saja). Karena catatan audit di `asset_bank` tidak dapat dihapus, seluruh pengujian otomatis diwajibkan memakai database terpisah `asset_bank_test`.
+4. **Privasi Scan QR Publik (Strict 5-Field Whitelist):** Halaman `/scan/[qrToken]` dan `/api/scan/[qrToken]` bagi pengguna tanpa sesi sengaja hanya mengembalikan 5 field (`assetCode`, `name`, `categoryName`, `condition`, `status`). Nama pemegang aset, unit/lokasi ruangan, dan nilai perolehan/buku disembunyikan untuk menjaga kerahasiaan data internal perbankan.
+5. **Alur Kerusakan 2 Langkah & Pemeliharaan Terkendali:** Laporan kerusakan dari `STAF_UNIT` (`damage_reports`) tidak otomatis mengubah kondisi aset sampai diverifikasi fisik oleh `ADMIN_ASET`. Pemeliharaan tipe `PERBAIKAN` wajib tertaut ke pengajuan yang telah disetujui `KEPALA_BAGIAN` (ditegakkan constraint DB `chk_maintenance_perbaikan_requires_request`); hanya pemeliharaan preventif `TERJADWAL` yang boleh dijadwalkan langsung oleh `ADMIN_ASET`.
+6. **Hierarki Unit 1 Tingkat & Konvensi Penyusutan Garis Lurus:** Struktur unit mendukung 1 tingkat induk-anak (`KANTOR_PUSAT` → `DIVISI`, sedangkan `KANTOR_CABANG` berdiri sendiri) dengan *rollup* otomatis di laporan unit induk. Perhitungan penyusutan garis lurus dipusatkan di `src/domain/depreciation.ts` memakai konvensi bulan penuh berdasarkan tanggal ulang bulan (*anniversary day-of-month*) dan berhenti pada tanggal penghapusan (`disposedAt`).
 
 ---
 
