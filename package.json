@@ -11,6 +11,7 @@
     "test": "bun test tests/unit",
     "test:unit": "bun test tests/unit",
     "test:integration": "bun test tests/integration",
+    "test:e2e": "bun run scripts/run-e2e.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:seed": "bun run prisma/seed.ts",
@@ -35,6 +36,7 @@
     "zod": "^3.25.32"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/postcss": "^4.1.7",
     "@types/node": "^22.15.18",
     "@types/qrcode": "^1.5.5",

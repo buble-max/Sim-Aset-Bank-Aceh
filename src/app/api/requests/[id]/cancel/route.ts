@@ -17,7 +17,7 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiAuth(request);
+  const auth = await requireApiAuth(request, { permission: "REQUEST_SUBMIT" });
   if (!auth.ok) return auth.response;
 
   const { id } = await context.params;

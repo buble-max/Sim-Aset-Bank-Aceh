@@ -1,4 +1,12 @@
-import { isValidQrTokenFormat } from "@/infrastructure/qr/qr-service";
+/**
+ * 24 random bytes encoded as base64url = 32 URL-safe characters = 192 bits of entropy.
+ * Pure format guard safe for both server and client bundles (no Node.js imports).
+ */
+export const QR_TOKEN_REGEX = /^[A-Za-z0-9_-]{32}$/;
+
+export function isValidQrTokenFormat(token: string): boolean {
+  return typeof token === "string" && QR_TOKEN_REGEX.test(token);
+}
 
 export const PUBLIC_ASSET_SCAN_FIELDS = [
   "assetCode",

@@ -4,7 +4,7 @@ import {
   ReportAccessError,
   type ReportType,
 } from "@/application/reports/report-service";
-import { parseReportSearchParams } from "@/app/api/reports/route";
+import { parseReportSearchParams } from "@/application/reports/report-params";
 import { getEnv } from "@/infrastructure/config/env";
 import { prisma } from "@/infrastructure/db/prisma";
 import { exportReportToExcel } from "@/infrastructure/export/excel-exporter";
