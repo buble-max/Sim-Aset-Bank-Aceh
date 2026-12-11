@@ -41,9 +41,101 @@ Variabel utama:
 
 ---
 
-## Urutan Deployment Produksi
+## Instalasi, Build, & Akses melalui Localhost
 
-Ikuti urutan langkah berikut secara berurutan pada server produksi:
+Panduan lengkap untuk menjalankan aplikasi secara lokal di komputer Anda hingga bisa diakses melalui `http://localhost:3000`.
+
+### 1. Instalasi Dependensi
+Masuk ke folder proyek lalu pasang seluruh dependensi:
+```bash
+cd Projek
+bun install --frozen-lockfile
+```
+
+### 2. Siapkan File `.env`
+Salin template `.env.example` menjadi `.env`:
+```bash
+# Linux / macOS
+cp .env.example .env
+
+# Windows PowerShell
+Copy-Item .env.example .env
+```
+Isi variabel pada `.env` untuk akses lokal:
+- `NODE_ENV="development"`
+- `APP_URL="http://localhost:3000"`
+- `TRUST_PROXY="false"`
+- `SESSION_SECRET`: isi string acak minimal 32 karakter (mis. dari `openssl rand -hex 32`)
+- `MIGRATION_DATABASE_URL`: koneksi PostgreSQL user pemilik skema ke database `asset_bank`
+- `DATABASE_URL`: koneksi PostgreSQL user terbatas `asset_bank_app` ke database `asset_bank`
+- `APP_DB_ROLE_NAME="asset_bank_app"` dan `APP_DB_ROLE_PASSWORD`: password kuat (min. 12 karakter) untuk user `asset_bank_app`
+
+### 3. Setup Database & Isi Data Dummy (Seed)
+Pastikan database PostgreSQL `asset_bank` sudah dibuat, lalu jalankan perintah berikut secara berurutan:
+```bash
+# 1. Generate Prisma Client
+bun run db:generate
+
+# 2. Jalankan migrasi skema, trigger append-only audit_logs, dan constraint SoD
+bun run db:migrate
+
+# 3. Buat / perbarui role terbatas asset_bank_app dengan hak minimal
+bun run db:setup-roles
+
+# 4. Masukkan data dummy (5 unit, 6 lokasi, 4 kategori, 4 user, 12 aset ber-QR, dsb.)
+bun run db:seed
+```
+> **Catatan:** Skrip `prisma/seed.ts` bersifat idempoten (aman dijalankan ulang tanpa menduplikasi data maupun `audit_logs`). Jika dijalankan pada server demo privat dengan `NODE_ENV=production`, gunakan:
+> ```bash
+> ALLOW_DEMO_SEED=true bun run db:seed
+> ```
+
+### 4. Jalankan & Akses via Localhost
+**Opsi A — Mode Development (disarankan untuk demo/preview lokal di `http://localhost:3000`):**
+```bash
+bun run dev
+```
+Buka browser lalu kunjungi:
+- Halaman utama / login: `http://localhost:3000` (otomatis diarahkan ke `http://localhost:3000/login`)
+- Halaman pemindai QR: `http://localhost:3000/scan`
+
+**Opsi B — Build & Jalankan Hasil Build Produksi:**
+```bash
+# Kompilasi production build
+bun run build
+
+# Jalankan server hasil build (port default 3000)
+bun run start
+```
+> **Catatan HTTPS untuk `NODE_ENV=production`:** Saat `NODE_ENV=production`, cookie sesi menyalakan atribut `Secure` dan `APP_URL` wajib berawalan `https://`. Karena itu, mode `NODE_ENV=production` dijalankan di belakang reverse proxy HTTPS (Nginx/Caddy/Cloudflare Tunnel), sedangkan untuk preview lokal melalui `http://localhost:3000` gunakan `NODE_ENV=development` (`bun run dev`).
+
+---
+
+## Akun Demo / Dummy (Data Seed)
+
+Seluruh akun berikut otomatis dibuat oleh `bun run db:seed` (`prisma/seed.ts`) untuk keperluan **demo privat / pengujian lokal**. Login dapat menggunakan **Email** maupun **NIP**.
+
+**Password untuk semua akun dummy:** `DemoBank2026!`
+
+| Peran | Nama | Email | NIP | Password | Cakupan Akses |
+|---|---|---|---|---|---|
+| **Admin Aset** (`ADMIN_ASET`) | Ahmad Fauzan (Admin Aset - Dummy) | `admin@demo.bankaceh.local` | `DEMO-ADM-001` | `DemoBank2026!` | Kelola Data Master, Aset & Label QR, Verifikasi Laporan Kerusakan, Eksekusi Pengajuan Disetujui, Pemeliharaan Terjadwal, 4 Laporan & Ekspor PDF/Excel, Log Audit *(dilarang menyetujui pengajuan sendiri atau mengelola akun privileged)* |
+| **Staf Unit** (`STAF_UNIT`) | Cut Nadia Putri (Staf Cabang - Dummy) | `staf@demo.bankaceh.local` | `DEMO-STF-001` | `DemoBank2026!` | Dasbor & Daftar Aset khusus unit **KC-BNA**, Scan QR, Lapor Kerusakan, Ajukan Mutasi/Perbaikan/Penghapusan, Lihat Laporan unit sendiri *(tanpa ekspor & tanpa log audit)* |
+| **Kepala Bagian** (`KEPALA_BAGIAN`) | Teuku Hendra Wijaya (Kepala Bagian - Dummy) | `kabag@demo.bankaceh.local` | `DEMO-KBG-001` | `DemoBank2026!` | Dasbor ringkasan seluruh bank, Setujui/Tolak Pengajuan (Tahap 2), Lihat Aset & Pemeliharaan, 4 Laporan & Ekspor PDF/Excel, Log Audit |
+| **Auditor Internal** (`AUDITOR`) | Siti Rahmah (Auditor Internal - Dummy) | `auditor@demo.bankaceh.local` | `DEMO-AUD-001` | `DemoBank2026!` | Hanya-baca (Read-only): Dasbor, Daftar Aset, Pemeliharaan, 4 Laporan & Ekspor PDF/Excel, Log Audit |
+
+Ringkasan isi data dummy dari `bun run db:seed`:
+- **5 Unit Kerja:** `KP` (Kantor Pusat), `KP-UMUM`, `KP-TI`, `KP-OPS`, dan `KC-BNA` (Kantor Cabang Utama Banda Aceh)
+- **6 Lokasi Ruangan**, **4 Kategori Aset** (`Elektronik`, `Kendaraan`, `Furnitur`, `Gedung`)
+- **12 Aset Contoh** (masing-masing sudah memiliki token QR acak 192-bit), **1 Laporan Kerusakan**, **1 Pengajuan Menunggu Persetujuan**, **1 Jadwal Pemeliharaan**, dan **2 Catatan Log Audit** awal.
+
+> **Peringatan Keamanan:** Akun dan password dummy di atas hanya untuk keperluan demo/pengembangan privat. Apabila suatu saat aplikasi dibuka untuk lingkungan produksi sebenarnya, jangan jalankan seed dummy dan buat akun resmi menggunakan CLI `bun run user:privileged`.
+
+---
+
+## Urutan Deployment Produksi / Server
+
+Ikuti urutan langkah berikut secara berurutan pada server produksi (HTTPS):
 
 ### 1. Siapkan Database, Enkripsi TLS (`sslmode`), & Pembatasan Jaringan PostgreSQL
 - Buat database `asset_bank` di PostgreSQL.
