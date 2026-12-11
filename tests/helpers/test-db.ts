@@ -35,7 +35,7 @@ export function getTestDbUrls(): {
 export async function resetTestDatabase(): Promise<void> {
   const { migrationUrl, roleName, rolePassword } = getTestDbUrls();
 
-  const sql = new SQL(migrationUrl);
+  const sql = new SQL({ url: migrationUrl, max: 1 });
   try {
     await sql.unsafe(`DROP SCHEMA IF EXISTS public CASCADE;`);
     await sql.unsafe(`CREATE SCHEMA public;`);
@@ -65,7 +65,8 @@ export async function resetTestDatabase(): Promise<void> {
 
 export function createTestAppPrisma(): PrismaClient {
   const { appUrl } = getTestDbUrls();
+  const sep = appUrl.includes("?") ? "&" : "?";
   return new PrismaClient({
-    datasources: { db: { url: appUrl } },
+    datasources: { db: { url: `${appUrl}${sep}connection_limit=2` } },
   });
 }

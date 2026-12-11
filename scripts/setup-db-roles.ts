@@ -45,7 +45,7 @@ export async function applyLeastPrivilegeRoles(options: {
     throw new Error(`Invalid database name: ${dbName}`);
   }
 
-  const sql = new SQL(migrationUrl);
+  const sql = new SQL({ url: migrationUrl, max: 1 });
   try {
     const escapedPassword = rolePassword.replace(/'/g, "''");
     await sql.unsafe(`

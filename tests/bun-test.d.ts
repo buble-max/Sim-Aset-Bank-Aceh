@@ -35,7 +35,7 @@ declare module "bun:test" {
 
 declare module "bun" {
   export class SQL {
-    constructor(url: string | { url: string; connectionTimeout?: number });
+    constructor(url: string | { url: string; connectionTimeout?: number; max?: number });
     unsafe(query: string): Promise<unknown[]>;
     close(): Promise<void>;
   }

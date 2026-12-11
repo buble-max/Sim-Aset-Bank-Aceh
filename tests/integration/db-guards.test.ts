@@ -13,9 +13,9 @@ describe("Database Security & Append-Only Guards (asset_bank_test)", () => {
     await resetTestDatabase();
     const { appUrl, migrationUrl } = getTestDbUrls();
     appPrisma = createTestAppPrisma();
-    ownerSql = new SQL(migrationUrl);
-    appSql = new SQL(appUrl);
-  }, 30_000);
+    ownerSql = new SQL({ url: migrationUrl, max: 1 });
+    appSql = new SQL({ url: appUrl, max: 1 });
+  }, 60_000);
 
   afterAll(async () => {
     await appPrisma?.$disconnect();
