@@ -33,6 +33,7 @@ export function getTestDbUrls(): {
 }
 
 export async function resetTestDatabase(): Promise<void> {
+  process.env.USE_TEST_DB = "true";
   const { migrationUrl, roleName, rolePassword } = getTestDbUrls();
 
   const sql = new SQL({ url: migrationUrl, max: 1 });
@@ -68,5 +69,45 @@ export function createTestAppPrisma(): PrismaClient {
   const sep = appUrl.includes("?") ? "&" : "?";
   return new PrismaClient({
     datasources: { db: { url: `${appUrl}${sep}connection_limit=2` } },
+  });
+}
+
+export function buildTestRequest(
+  path: string,
+  options: {
+    method?: string;
+    cookieToken?: string;
+    origin?: string | null;
+    contentType?: string | null;
+    body?: unknown;
+    extraHeaders?: Record<string, string>;
+  } = {}
+): Request {
+  const appUrl = (process.env.APP_URL || "http://localhost:3000").replace(/\/+$/, "");
+  const method = options.method ?? "GET";
+  const headers = new Headers(options.extraHeaders);
+
+  if (options.cookieToken) {
+    headers.set("cookie", `bas_session=${encodeURIComponent(options.cookieToken)}`);
+  }
+
+  if (options.origin !== null) {
+    headers.set("origin", options.origin ?? appUrl);
+  }
+
+  let bodyStr: string | undefined;
+  if (options.body !== undefined) {
+    bodyStr = typeof options.body === "string" ? options.body : JSON.stringify(options.body);
+    if (options.contentType !== null) {
+      headers.set("content-type", options.contentType ?? "application/json");
+    }
+  } else if (method !== "GET" && method !== "HEAD" && options.contentType !== null) {
+    headers.set("content-type", options.contentType ?? "application/json");
+  }
+
+  return new Request(`${appUrl}${path}`, {
+    method,
+    headers,
+    body: bodyStr,
   });
 }
