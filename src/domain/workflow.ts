@@ -21,12 +21,19 @@ export interface TransitionInput {
   actorId: string;
   actorRole: DomainUserRole;
   requestedById: string;
+  reviewedById?: string | null;
   currentStatus?: DomainRequestStatus;
   requestType?: DomainRequestType;
   reason?: string;
   notes?: string;
   mutationTarget?: MutationTargetInput;
 }
+
+export const TERMINAL_REQUEST_STATUSES: ReadonlySet<DomainRequestStatus> = new Set([
+  "DITOLAK",
+  "DIEKSEKUSI",
+  "DIBATALKAN",
+]);
 
 export type TransitionDecision =
   | { allowed: true; nextStatus: DomainRequestStatus }
@@ -62,6 +69,13 @@ export function validateWorkflowTransition(input: TransitionInput): TransitionDe
       }
     }
     return { allowed: true, nextStatus: "MENUNGGU_PERSETUJUAN" };
+  }
+
+  if (currentStatus && TERMINAL_REQUEST_STATUSES.has(currentStatus)) {
+    return {
+      allowed: false,
+      reason: `Status final (${currentStatus}) bersifat permanen dan tidak dapat diubah lagi.`,
+    };
   }
 
   if (action === "APPROVE" || action === "REJECT") {
@@ -106,6 +120,13 @@ export function validateWorkflowTransition(input: TransitionInput): TransitionDe
       return {
         allowed: false,
         reason: "Pengajuan hanya dapat dieksekusi setelah disetujui oleh Kepala Bagian.",
+      };
+    }
+    if (input.reviewedById && actorId === input.reviewedById) {
+      return {
+        allowed: false,
+        reason:
+          "Pelanggaran Segregation of Duties: eksekutor tidak boleh sama dengan peninjau yang menyetujui.",
       };
     }
     return { allowed: true, nextStatus: "DIEKSEKUSI" };

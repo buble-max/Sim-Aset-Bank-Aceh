@@ -126,9 +126,56 @@ describe("validateWorkflowTransition (Strict Segregation of Duties)", () => {
       actorId: "u-kabag",
       actorRole: "KEPALA_BAGIAN",
       requestedById: "u-staf",
+      reviewedById: "u-kabag",
       currentStatus: "DISETUJUI",
     });
     expect(kabagExecute.allowed).toBe(false);
+
+    // Same user cannot act as both reviewer (stage 2) and executor (stage 3)
+    const sameReviewerAndExecutor = validateWorkflowTransition({
+      action: "EXECUTE",
+      actorId: "u-dual",
+      actorRole: "ADMIN_ASET",
+      requestedById: "u-staf",
+      reviewedById: "u-dual",
+      currentStatus: "DISETUJUI",
+    });
+    expect(sameReviewerAndExecutor.allowed).toBe(false);
+  });
+
+  test("permanently locks terminal statuses (DITOLAK, DIEKSEKUSI, DIBATALKAN) against any transition", () => {
+    for (const terminal of ["DITOLAK", "DIEKSEKUSI", "DIBATALKAN"] as const) {
+      expect(
+        validateWorkflowTransition({
+          action: "APPROVE",
+          actorId: "u-kabag",
+          actorRole: "KEPALA_BAGIAN",
+          requestedById: "u-staf",
+          currentStatus: terminal,
+        }).allowed
+      ).toBe(false);
+
+      expect(
+        validateWorkflowTransition({
+          action: "EXECUTE",
+          actorId: "u-admin",
+          actorRole: "ADMIN_ASET",
+          requestedById: "u-staf",
+          reviewedById: "u-kabag",
+          currentStatus: terminal,
+        }).allowed
+      ).toBe(false);
+
+      expect(
+        validateWorkflowTransition({
+          action: "CANCEL",
+          actorId: "u-staf",
+          actorRole: "STAF_UNIT",
+          requestedById: "u-staf",
+          currentStatus: terminal,
+        }).allowed
+      ).toBe(false);
+    }
   });
 
   test("allows only original requester to cancel while MENUNGGU_PERSETUJUAN", () => {
