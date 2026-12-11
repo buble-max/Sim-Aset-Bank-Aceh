@@ -1,0 +1,465 @@
+"use client";
+
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { AlertCircle, Plus, Printer, QrCode, Search, X } from "lucide-react";
+import type { DomainUserRole } from "@/domain/rbac";
+import { StatusBadge, SurfaceCard } from "@/components/ui/primitives";
+import { formatRupiah } from "@/lib/utils";
+
+interface LookupUnit {
+  id: string;
+  code: string;
+  name: string;
+}
+interface LookupLocation {
+  id: string;
+  unitId: string;
+  code: string;
+  name: string;
+}
+interface LookupCategory {
+  id: string;
+  code: string;
+  name: string;
+  defaultUsefulLifeYears: number;
+}
+
+interface AssetRow {
+  id: string;
+  assetCode: string;
+  name: string;
+  brand: string;
+  condition: string;
+  status: string;
+  holderName: string;
+  acquisitionCost: number;
+  category: { code: string; name: string };
+  unit: { code: string; name: string };
+  location: { code: string; name: string };
+  depreciation: { netBookValue: number };
+}
+
+export function AssetsClient({ userRole }: { userRole: DomainUserRole }) {
+  const [assets, setAssets] = useState<AssetRow[]>([]);
+  const [units, setUnits] = useState<LookupUnit[]>([]);
+  const [locations, setLocations] = useState<LookupLocation[]>([]);
+  const [categories, setCategories] = useState<LookupCategory[]>([]);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+
+  const [q, setQ] = useState("");
+  const [unitId, setUnitId] = useState("");
+  const [categoryId, setCategoryId] = useState("");
+  const [condition, setCondition] = useState("");
+  const [status, setStatus] = useState("");
+
+  const [loading, setLoading] = useState(true);
+  const [showCreate, setShowCreate] = useState(false);
+  const [createUnitId, setCreateUnitId] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const canCreate = userRole === "ADMIN_ASET";
+
+  useEffect(() => {
+    void fetch("/api/lookups")
+      .then((r) => r.json())
+      .then((d) => {
+        setUnits(d.units ?? []);
+        setLocations(d.locations ?? []);
+        setCategories(d.categories ?? []);
+        if (d.units?.[0]?.id) setCreateUnitId(d.units[0].id);
+      });
+  }, []);
+
+  const fetchAssets = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const params = new URLSearchParams();
+      if (q.trim()) params.set("q", q.trim());
+      if (unitId) params.set("unitId", unitId);
+      if (categoryId) params.set("categoryId", categoryId);
+      if (condition) params.set("condition", condition);
+      if (status) params.set("status", status);
+      const res = await fetch(`/api/assets?${params.toString()}`);
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "Gagal memuat daftar aset.");
+        return;
+      }
+      setAssets(data.assets ?? []);
+    } catch {
+      setError("Gagal menghubungi server.");
+    } finally {
+      setLoading(false);
+    }
+  }, [q, unitId, categoryId, condition, status]);
+
+  useEffect(() => {
+    void fetchAssets();
+  }, [fetchAssets]);
+
+  function toggleSelect(id: string) {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  }
+
+  async function handleCreate(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    const form = e.currentTarget;
+    const fd = new FormData(form);
+    const res = await fetch("/api/assets", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: String(fd.get("name") ?? ""),
+        categoryId: String(fd.get("categoryId") ?? ""),
+        brand: String(fd.get("brand") ?? ""),
+        model: String(fd.get("model") ?? "") || null,
+        serialNumber: String(fd.get("serialNumber") ?? "") || null,
+        specifications: String(fd.get("specifications") ?? "") || null,
+        acquisitionDate: String(fd.get("acquisitionDate") ?? ""),
+        acquisitionCost: Number(fd.get("acquisitionCost") ?? 0),
+        usefulLifeYears: Number(fd.get("usefulLifeYears") ?? 0) || undefined,
+        residualValue: Number(fd.get("residualValue") ?? 0),
+        condition: String(fd.get("condition") ?? "BAIK"),
+        unitId: String(fd.get("unitId") ?? ""),
+        locationId: String(fd.get("locationId") ?? ""),
+        holderName: String(fd.get("holderName") ?? ""),
+        notes: String(fd.get("notes") ?? "") || null,
+      }),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      asset?: { assetCode: string };
+    };
+    if (!res.ok) {
+      setError(data.error ?? "Gagal mencatat aset baru.");
+      return;
+    }
+    setNotice(`Aset baru ${data.asset?.assetCode ?? ""} berhasil dicatat beserta token QR acak.`);
+    form.reset();
+    setShowCreate(false);
+    await fetchAssets();
+  }
+
+  const filteredLocations = locations.filter((l) => l.unitId === createUnitId);
+
+  return (
+    <div className="space-y-5">
+      {/* Toolbar */}
+      <SurfaceCard className="p-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative min-w-[220px] flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+            <input
+              type="search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Cari kode BAS-..., nama, merek, atau pemegang..."
+              className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm"
+            />
+          </div>
+
+          <select
+            aria-label="Filter unit"
+            value={unitId}
+            onChange={(e) => setUnitId(e.target.value)}
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          >
+            <option value="">Semua Unit</option>
+            {units.map((u) => (
+              <option key={u.id} value={u.id}>{u.code} — {u.name}</option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter kategori"
+            value={categoryId}
+            onChange={(e) => setCategoryId(e.target.value)}
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          >
+            <option value="">Semua Kategori</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>{c.name}</option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter kondisi"
+            value={condition}
+            onChange={(e) => setCondition(e.target.value)}
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          >
+            <option value="">Semua Kondisi</option>
+            <option value="BAIK">Baik</option>
+            <option value="RUSAK_RINGAN">Rusak Ringan</option>
+            <option value="RUSAK_BERAT">Rusak Berat</option>
+          </select>
+
+          <select
+            aria-label="Filter status"
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          >
+            <option value="">Semua Status</option>
+            <option value="AKTIF">Aktif</option>
+            <option value="DALAM_PERBAIKAN">Dalam Perbaikan</option>
+            <option value="DIHAPUSKAN">Dihapuskan</option>
+          </select>
+
+          {selectedIds.length > 0 && (
+            <Link
+              href={`/assets/print-qr?ids=${selectedIds.join(",")}`}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[#A16207] bg-amber-50 px-3.5 py-2 text-xs font-semibold text-[#A16207] hover:bg-amber-100"
+            >
+              <Printer className="h-4 w-4" aria-hidden="true" />
+              <span>Cetak QR ({selectedIds.length})</span>
+            </Link>
+          )}
+
+          {canCreate && (
+            <button
+              type="button"
+              onClick={() => setShowCreate(true)}
+              className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-lg bg-[#006B3F] px-4 py-2 text-sm font-semibold text-white hover:bg-[#005230]"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>Catat Aset Baru</span>
+            </button>
+          )}
+        </div>
+      </SurfaceCard>
+
+      {error && (
+        <div role="alert" className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {notice && (
+        <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+          {notice}
+        </div>
+      )}
+
+      {/* Asset Table */}
+      <SurfaceCard className="overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-600">
+            <tr>
+              <th className="w-10 px-4 py-3">
+                <span className="sr-only">Pilih cetak QR</span>
+              </th>
+              <th className="px-4 py-3">Kode &amp; Nama Aset</th>
+              <th className="px-4 py-3">Kategori</th>
+              <th className="px-4 py-3">Unit / Lokasi</th>
+              <th className="px-4 py-3">Kondisi &amp; Status</th>
+              <th className="px-4 py-3 text-right">Nilai Buku</th>
+              <th className="px-4 py-3 text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {loading ? (
+              <tr>
+                <td colSpan={7} className="px-4 py-10 text-center text-slate-500">
+                  Memuat data aset...
+                </td>
+              </tr>
+            ) : assets.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="px-4 py-10 text-center text-slate-500">
+                  Belum ada aset yang cocok dengan filter.
+                </td>
+              </tr>
+            ) : (
+              assets.map((asset) => (
+                <tr key={asset.id} className="hover:bg-slate-50/70">
+                  <td className="px-4 py-3">
+                    <input
+                      type="checkbox"
+                      aria-label={`Pilih ${asset.assetCode}`}
+                      checked={selectedIds.includes(asset.id)}
+                      onChange={() => toggleSelect(asset.id)}
+                      className="h-4 w-4 rounded border-slate-300 text-[#006B3F]"
+                    />
+                  </td>
+                  <td className="px-4 py-3">
+                    <Link
+                      href={`/assets/${asset.id}`}
+                      className="font-mono text-xs font-semibold text-[#006B3F] hover:underline"
+                    >
+                      {asset.assetCode}
+                    </Link>
+                    <p className="font-medium text-slate-900">{asset.name}</p>
+                    <p className="text-xs text-slate-500">
+                      {asset.brand} &middot; PIC: {asset.holderName}
+                    </p>
+                  </td>
+                  <td className="px-4 py-3 text-xs text-slate-700">{asset.category.name}</td>
+                  <td className="px-4 py-3">
+                    <p className="font-mono text-xs font-medium text-slate-800">{asset.unit.code}</p>
+                    <p className="text-xs text-slate-500">{asset.location.name}</p>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex flex-col items-start gap-1">
+                      <StatusBadge status={asset.condition} />
+                      <StatusBadge status={asset.status} />
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 text-right font-mono text-xs tabular-nums">
+                    <p className="font-semibold text-slate-900">
+                      {formatRupiah(asset.depreciation.netBookValue)}
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      Perolehan: {formatRupiah(asset.acquisitionCost)}
+                    </p>
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    <div className="inline-flex items-center gap-2">
+                      <Link
+                        href={`/assets/print-qr?ids=${asset.id}`}
+                        title="Cetak Stiker QR"
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100"
+                      >
+                        <QrCode className="h-4 w-4" aria-hidden="true" />
+                      </Link>
+                      <Link
+                        href={`/assets/${asset.id}`}
+                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                      >
+                        Detail
+                      </Link>
+                    </div>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </SurfaceCard>
+
+      {/* Create Asset Modal */}
+      {showCreate && canCreate && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+          <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-xl border border-slate-200 bg-white p-6 shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <h2 className="text-lg font-bold text-slate-900">Catat Aset Baru</h2>
+              <button
+                type="button"
+                aria-label="Tutup form"
+                onClick={() => setShowCreate(false)}
+                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreate} className="mt-4 grid gap-4 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label htmlFor="a-name" className="block text-xs font-medium text-slate-700">Nama Aset</label>
+                <input id="a-name" name="name" required className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label htmlFor="a-cat" className="block text-xs font-medium text-slate-700">Kategori</label>
+                <select id="a-cat" name="categoryId" required className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>{c.code} — {c.name} ({c.defaultUsefulLifeYears} thn)</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="a-brand" className="block text-xs font-medium text-slate-700">Merek</label>
+                <input id="a-brand" name="brand" required className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label htmlFor="a-model" className="block text-xs font-medium text-slate-700">Model / Tipe</label>
+                <input id="a-model" name="model" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label htmlFor="a-sn" className="block text-xs font-medium text-slate-700">Nomor Seri (opsional)</label>
+                <input id="a-sn" name="serialNumber" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm" />
+              </div>
+              <div>
+                <label htmlFor="a-date" className="block text-xs font-medium text-slate-700">Tanggal Perolehan</label>
+                <input id="a-date" name="acquisitionDate" type="date" required className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm" />
+              </div>
+              <div>
+                <label htmlFor="a-cost" className="block text-xs font-medium text-slate-700">Nilai Perolehan (Rp)</label>
+                <input id="a-cost" name="acquisitionCost" type="number" min={0} step="1000" required className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm" />
+              </div>
+              <div>
+                <label htmlFor="a-life" className="block text-xs font-medium text-slate-700">Masa Manfaat (Thn, opsional)</label>
+                <input id="a-life" name="usefulLifeYears" type="number" min={1} max={50} placeholder="Ikuti default kategori" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm" />
+              </div>
+              <div>
+                <label htmlFor="a-res" className="block text-xs font-medium text-slate-700">Nilai Residu (Rp)</label>
+                <input id="a-res" name="residualValue" type="number" min={0} defaultValue={0} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm" />
+              </div>
+              <div>
+                <label htmlFor="a-unit" className="block text-xs font-medium text-slate-700">Unit Kerja</label>
+                <select
+                  id="a-unit"
+                  name="unitId"
+                  required
+                  value={createUnitId}
+                  onChange={(e) => setCreateUnitId(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                >
+                  {units.map((u) => (
+                    <option key={u.id} value={u.id}>{u.code} — {u.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="a-loc" className="block text-xs font-medium text-slate-700">Lokasi Ruangan</label>
+                <select id="a-loc" name="locationId" required className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                  {filteredLocations.map((l) => (
+                    <option key={l.id} value={l.id}>{l.code} — {l.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="a-holder" className="block text-xs font-medium text-slate-700">Pemegang Aset / PIC</label>
+                <input id="a-holder" name="holderName" required className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label htmlFor="a-cond" className="block text-xs font-medium text-slate-700">Kondisi Awal</label>
+                <select id="a-cond" name="condition" defaultValue="BAIK" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                  <option value="BAIK">Baik</option>
+                  <option value="RUSAK_RINGAN">Rusak Ringan</option>
+                  <option value="RUSAK_BERAT">Rusak Berat</option>
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <label htmlFor="a-spec" className="block text-xs font-medium text-slate-700">Spesifikasi</label>
+                <textarea id="a-spec" name="specifications" rows={2} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+              </div>
+              <div className="flex justify-end gap-2 sm:col-span-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCreate(false)}
+                  className="min-h-10 cursor-pointer rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="min-h-10 cursor-pointer rounded-lg bg-[#006B3F] px-5 py-2 text-sm font-semibold text-white hover:bg-[#005230]"
+                >
+                  Simpan &amp; Buat QR
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
