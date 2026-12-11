@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { verifyPassword } from "@/infrastructure/auth/password";
+import { verifyPassword, verifyPasswordDummy } from "@/infrastructure/auth/password";
 import { createSession, getSessionCookieOptions } from "@/infrastructure/auth/session";
 import { getEnv } from "@/infrastructure/config/env";
 import { prisma } from "@/infrastructure/db/prisma";
@@ -86,6 +86,7 @@ export async function POST(request: Request) {
   });
 
   if (!user || !user.isActive) {
+    await verifyPasswordDummy(parsed.data.password);
     recordRateLimitHit("login_fail", failKey, LOGIN_WINDOW_MS);
     return NextResponse.json({ error: "Email/NIP atau password salah." }, { status: 401 });
   }

@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { hashPassword, verifyPassword } from "@/infrastructure/auth/password";
+import {
+  DEFAULT_SCRYPT_PARAMS,
+  hashPassword,
+  verifyPassword,
+  verifyPasswordDummy,
+} from "@/infrastructure/auth/password";
 import { getClientIp, isHttpsRequest } from "@/infrastructure/security/client-ip";
 import { validateCsrf } from "@/infrastructure/security/csrf";
 import {
@@ -10,11 +15,25 @@ import {
 } from "@/infrastructure/security/rate-limit";
 
 describe("Password hashing (scrypt)", () => {
-  test("hashes and verifies password with constant-time check", async () => {
+  test("embeds scrypt (N, r, p) parameters and verifies with constant-time check", async () => {
     const hash = await hashPassword("BankAceh2026!");
-    expect(hash.startsWith("scrypt$")).toBe(true);
+    expect(hash.startsWith(`scrypt$N=${DEFAULT_SCRYPT_PARAMS.N},r=${DEFAULT_SCRYPT_PARAMS.r},p=${DEFAULT_SCRYPT_PARAMS.p}$`)).toBe(
+      true
+    );
     expect(await verifyPassword("BankAceh2026!", hash)).toBe(true);
     expect(await verifyPassword("WrongPass2026!", hash)).toBe(false);
+  });
+
+  test("honors custom (N, r, p) parameters embedded in stored hash", async () => {
+    const customHash = await hashPassword("CustomCost2026!", { N: 4096, r: 8, p: 1 });
+    expect(customHash.startsWith("scrypt$N=4096,r=8,p=1$")).toBe(true);
+    expect(await verifyPassword("CustomCost2026!", customHash)).toBe(true);
+    expect(await verifyPassword("OtherPass2026!", customHash)).toBe(false);
+  });
+
+  test("verifyPasswordDummy executes scrypt derivation and always returns false", async () => {
+    const result = await verifyPasswordDummy("AnyPassword2026!");
+    expect(result).toBe(false);
   });
 });
 
