@@ -14,8 +14,9 @@ export default async function RequestsPage() {
           Pusat Persetujuan Berjenjang &amp; Laporan Kerusakan
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          Alur ketat 3 tahap: Pengajuan (Staf/Admin) &rarr; Persetujuan Kepala Bagian &rarr;
-          Eksekusi Admin Aset, seluruhnya tercatat di log audit.
+          Alur persetujuan berjenjang: KCP (Staf KCP &rarr; Kepala KCP &rarr; Kasie Umum Cabang
+          &rarr; Admin Cabang), Cabang/Pusat Perbaikan &amp; Pemeliharaan (Kasie Umum/Operasional),
+          serta Mutasi &amp; Penghapusan (Kepala Cabang/Kepala Bagian).
         </p>
       </div>
       <RequestsClient userId={user.id} userRole={user.role} />

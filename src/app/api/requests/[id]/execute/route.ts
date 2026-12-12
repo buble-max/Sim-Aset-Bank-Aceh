@@ -157,6 +157,21 @@ export async function POST(
             handledById: auth.user.id,
           },
         });
+      } else if (existing.type === RequestType.PEMELIHARAAN) {
+        await tx.maintenanceRecord.create({
+          data: {
+            assetId: existing.assetId,
+            requestId: existing.id,
+            type: MaintenanceType.TERJADWAL,
+            status: MaintenanceStatus.DIJADWALKAN,
+            scheduledDate: parsed.data.scheduledDate
+              ? new Date(`${parsed.data.scheduledDate}T00:00:00.000Z`)
+              : new Date(now.toISOString().slice(0, 10) + "T00:00:00.000Z"),
+            vendorName: parsed.data.vendorName || null,
+            description: parsed.data.notes?.trim() || existing.reason,
+            handledById: auth.user.id,
+          },
+        });
       } else if (existing.type === RequestType.PENGHAPUSAN) {
         // Soft-disposal only (never physically delete assets)
         await tx.asset.update({

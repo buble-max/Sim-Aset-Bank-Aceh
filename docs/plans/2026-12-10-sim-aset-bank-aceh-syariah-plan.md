@@ -555,23 +555,23 @@
   - Response `GET /api/requests` menyertakan objek `requestedBy` (nama, NIP, peran, unit) dan `stage1ReviewedBy` (nama, NIP, peran, `stage1ReviewedAt`, `stage1ReviewNotes`) agar antrean `KASIE_UMUM` menampilkan secara eksplisit nama **Kepala KCP yang menyetujui** dan **Staf KCP yang mengajukan**.
   - `POST /api/damage-reports` & `[id]/verify` mendukung alur `STAF_KCP` → persetujuan/verifikasi Tahap 1 `KEPALA_KCP` → persetujuan akhir `KASIE_UMUM` cabang induk → eksekusi `ADMIN_CABANG`, serta alur Cabang & Pusat melalui `KASIE_UMUM`/`KASIE_OPERASIONAL`.
 
-- [ ] **Step 1: Tulis tes integrasi gagal `tests/integration/v2-kcp-workflow.test.ts` (target `asset_bank_test`)**
+- [x] **Step 1: Tulis tes integrasi gagal `tests/integration/v2-kcp-workflow.test.ts` (target `asset_bank_test`)**
   Verifikasi:
   1. `STAF_KCP` mengajukan perbaikan/pemeliharaan & laporan kerusakan → masuk `MENUNGGU_PERSETUJUAN_TAHAP_1` → `KASIE_UMUM` belum boleh langsung menyetujui (`403`/`409`), `KEPALA_CABANG` & `ADMIN_CABANG` ditolak (`403`) → `KEPALA_KCP` setuju (`REQUEST_STAGE1_APPROVED`) → status `MENUNGGU_PERSETUJUAN_TAHAP_2` → muncul di antrean `KASIE_UMUM` cabang induk lengkap dengan nama `KEPALA_KCP` & `STAF_KCP` → `KASIE_UMUM` cabang lain ditolak (`403`), `KASIE_UMUM` cabang induk setuju (`REQUEST_APPROVED`) → status `DISETUJUI` → `ADMIN_CABANG` eksekusi (`REQUEST_EXECUTED`).
   2. Kerusakan & pemeliharaan di Cabang dan Kantor Pusat: disetujui oleh `KASIE_UMUM` **atau** `KASIE_OPERASIONAL` (uji keduanya dapat menyetujui secara bergantian); `KEPALA_CABANG` & `KEPALA_BAGIAN` ditolak (`403`) untuk jenis ini.
   3. Mutasi & Penghapusan di Cabang/KCP disetujui `KEPALA_CABANG` (bukan Kasie) dan dieksekusi `ADMIN_CABANG`; di Pusat disetujui `KEPALA_BAGIAN` dan dieksekusi `ADMIN_ASET`.
   4. Konkurensi CAS (2 persetujuan tahap 1/2 bersamaan → 1 menang `200`, 1 gagal `409`), `reviewer ≠ requester`, dan seluruh tahap tercatat di `audit_logs` dengan `scopeBranchId`.
 
-- [ ] **Step 2: Jalankan tes untuk verifikasi gagal (Red)**
+- [x] **Step 2: Jalankan tes untuk verifikasi gagal (Red)**
   Run: `bun test tests/integration/v2-kcp-workflow.test.ts` → Expected: FAIL.
 
-- [ ] **Step 3: Implementasikan API workflow 2-tahap KCP & Kasie, perbarui `/requests` dan `/maintenance` UI**
+- [x] **Step 3: Implementasikan API workflow 2-tahap KCP & Kasie, perbarui `/requests` dan `/maintenance` UI**
   Pastikan antrean `KASIE_UMUM` menampilkan badge tahap persetujuan, nama & unit KCP, nama Staf KCP pengaju, dan nama Kepala KCP penyetuju Tahap 1 + catatan.
 
-- [ ] **Step 4: Jalankan tes integrasi (berurutan per file) untuk verifikasi lulus (Green)**
+- [x] **Step 4: Jalankan tes integrasi (berurutan per file) untuk verifikasi lulus (Green)**
   Run: `bun test tests/integration/v2-kcp-workflow.test.ts` dan `workflow-lifecycle.test.ts` → Expected: PASS.
 
-- [ ] **Step 5: Commit terpisah & Checkpoint Pause (Task 14)**
+- [x] **Step 5: Commit terpisah & Checkpoint Pause (Task 14)**
   Commit `feat(workflow): implement 2-stage KCP approval (KEPALA_KCP -> KASIE_UMUM -> ADMIN_CABANG) and Kasie approval for branch/HQ maintenance`. **BERHENTI dan laporkan ringkasan Task 14 kepada user sebelum lanjut ke Task 15.**
 
 ---

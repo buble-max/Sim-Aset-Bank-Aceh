@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { MaintenanceType, RequestStatus, RequestType } from "@prisma/client";
+import { MaintenanceType, RequestStatus, RequestType, UserRole } from "@prisma/client";
 import { runDemoSeed } from "../../prisma/seed";
+import { hashPassword } from "@/infrastructure/auth/password";
 import { buildTestRequest, resetTestDatabase } from "../helpers/test-db";
 
 process.env.USE_TEST_DB = "true";
@@ -9,6 +10,8 @@ describe("Task 8 — Damage Reports, 3-Stage Strict Workflow, Concurrency CAS & 
   let adminToken = "";
   let stafToken = "";
   let kabagToken = "";
+  let kasieKcToken = "";
+  let kepalaKcToken = "";
   let auditorToken = "";
   let kabagId = "";
   let stafId = "";
@@ -47,19 +50,44 @@ describe("Task 8 — Damage Reports, 3-Stage Strict Workflow, Concurrency CAS & 
 
     await runDemoSeed(prisma);
 
-    const [admin, staf, kabag, auditor, kpTi, locTi, kpAsset, kcAsset, kcPrinter, kcOldPc] =
+    const [admin, staf, kabag, auditor, kpTi, kcBna, locTi, kpAsset, kcAsset, kcPrinter, kcOldPc] =
       await Promise.all([
         prisma.user.findUniqueOrThrow({ where: { email: "admin@demo.bankaceh.local" } }),
         prisma.user.findUniqueOrThrow({ where: { email: "staf@demo.bankaceh.local" } }),
         prisma.user.findUniqueOrThrow({ where: { email: "kabag@demo.bankaceh.local" } }),
         prisma.user.findUniqueOrThrow({ where: { email: "auditor@demo.bankaceh.local" } }),
         prisma.unit.findUniqueOrThrow({ where: { code: "KP-TI" } }),
+        prisma.unit.findUniqueOrThrow({ where: { code: "KC-BNA" } }),
         prisma.location.findFirstOrThrow({ where: { code: "R-TI-02" } }),
         prisma.asset.findUniqueOrThrow({ where: { assetCode: "BAS-ELK-2024-0001" } }),
         prisma.asset.findUniqueOrThrow({ where: { assetCode: "BAS-ELK-2025-0001" } }),
         prisma.asset.findUniqueOrThrow({ where: { assetCode: "BAS-ELK-2025-0002" } }),
         prisma.asset.findUniqueOrThrow({ where: { assetCode: "BAS-ELK-2022-0001" } }),
       ]);
+
+    const pwHash = await hashPassword("DemoBank2026!");
+    const [kasieKc, kepalaKc] = await Promise.all([
+      prisma.user.create({
+        data: {
+          nip: "T8-KU-KC",
+          name: "Kasie Umum Cabang",
+          email: "t8.ku@demo.bankaceh.local",
+          passwordHash: pwHash,
+          role: UserRole.KASIE_UMUM,
+          unitId: kcBna.id,
+        },
+      }),
+      prisma.user.create({
+        data: {
+          nip: "T8-KPC-KC",
+          name: "Kepala Cabang Banda Aceh",
+          email: "t8.kpc@demo.bankaceh.local",
+          passwordHash: pwHash,
+          role: UserRole.KEPALA_CABANG,
+          unitId: kcBna.id,
+        },
+      }),
+    ]);
 
     kabagId = kabag.id;
     stafId = staf.id;
@@ -73,6 +101,8 @@ describe("Task 8 — Damage Reports, 3-Stage Strict Workflow, Concurrency CAS & 
     adminToken = (await createSession(prisma, admin.id)).rawToken;
     stafToken = (await createSession(prisma, staf.id)).rawToken;
     kabagToken = (await createSession(prisma, kabag.id)).rawToken;
+    kasieKcToken = (await createSession(prisma, kasieKc.id)).rawToken;
+    kepalaKcToken = (await createSession(prisma, kepalaKc.id)).rawToken;
     auditorToken = (await createSession(prisma, auditor.id)).rawToken;
   }, 60_000);
 
@@ -290,11 +320,11 @@ describe("Task 8 — Damage Reports, 3-Stage Strict Workflow, Concurrency CAS & 
     );
     expect(adminApprove.status).toBe(403);
 
-    // 4. Kepala Bagian approves -> Admin executes -> Maintenance created -> Completing maintenance restores asset & closes damage report
+    // 4. Kasie Umum approves PERBAIKAN (V2 rule) -> Admin executes -> Maintenance created -> Completing maintenance restores asset & closes damage report
     const approveRes = await reviewRequest(
       buildTestRequest(`/api/requests/${repairReqId}/review`, {
         method: "POST",
-        cookieToken: kabagToken,
+        cookieToken: kasieKcToken,
         body: { decision: "APPROVE", notes: "Disetujui kalibrasi vendor" },
       }),
       { params: Promise.resolve({ id: repairReqId }) }
@@ -368,12 +398,12 @@ describe("Task 8 — Damage Reports, 3-Stage Strict Workflow, Concurrency CAS & 
     expect(subRes.status).toBe(201);
     const reqId = ((await subRes.json()) as { request: { id: string } }).request.id;
 
-    // Concurrent APPROVAL race: 2 parallel APPROVE calls -> strictly 1 x 200 and 1 x 409
+    // Concurrent APPROVAL race by KEPALA_CABANG on branch MUTASI: 2 parallel APPROVE calls -> strictly 1 x 200 and 1 x 409
     const [revA, revB] = await Promise.all([
       reviewRequest(
         buildTestRequest(`/api/requests/${reqId}/review`, {
           method: "POST",
-          cookieToken: kabagToken,
+          cookieToken: kepalaKcToken,
           body: { decision: "APPROVE", notes: "Persetujuan A" },
         }),
         { params: Promise.resolve({ id: reqId }) }
@@ -381,7 +411,7 @@ describe("Task 8 — Damage Reports, 3-Stage Strict Workflow, Concurrency CAS & 
       reviewRequest(
         buildTestRequest(`/api/requests/${reqId}/review`, {
           method: "POST",
-          cookieToken: kabagToken,
+          cookieToken: kepalaKcToken,
           body: { decision: "APPROVE", notes: "Persetujuan B" },
         }),
         { params: Promise.resolve({ id: reqId }) }
@@ -450,11 +480,11 @@ describe("Task 8 — Damage Reports, 3-Stage Strict Workflow, Concurrency CAS & 
     expect(subRes.status).toBe(201);
     const reqId = ((await subRes.json()) as { request: { id: string } }).request.id;
 
-    // Reject without notes -> 400
+    // Reject without notes -> 400 (by KEPALA_CABANG on branch PENGHAPUSAN)
     const badReject = await reviewRequest(
       buildTestRequest(`/api/requests/${reqId}/review`, {
         method: "POST",
-        cookieToken: kabagToken,
+        cookieToken: kepalaKcToken,
         body: { decision: "REJECT", notes: "" },
       }),
       { params: Promise.resolve({ id: reqId }) }
@@ -465,7 +495,7 @@ describe("Task 8 — Damage Reports, 3-Stage Strict Workflow, Concurrency CAS & 
     const okReject = await reviewRequest(
       buildTestRequest(`/api/requests/${reqId}/review`, {
         method: "POST",
-        cookieToken: kabagToken,
+        cookieToken: kepalaKcToken,
         body: { decision: "REJECT", notes: "Lampirkan berita acara pengecekan TI dulu" },
       }),
       { params: Promise.resolve({ id: reqId }) }
@@ -478,7 +508,7 @@ describe("Task 8 — Damage Reports, 3-Stage Strict Workflow, Concurrency CAS & 
         await reviewRequest(
           buildTestRequest(`/api/requests/${reqId}/review`, {
             method: "POST",
-            cookieToken: kabagToken,
+            cookieToken: kepalaKcToken,
             body: { decision: "APPROVE", notes: "Coba buka lagi" },
           }),
           { params: Promise.resolve({ id: reqId }) }

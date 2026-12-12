@@ -35,7 +35,7 @@ export function MaintenanceClient({ userRole }: { userRole: DomainUserRole }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const canManage = userRole === "ADMIN_ASET";
+  const canManage = userRole === "ADMIN_ASET" || userRole === "ADMIN_CABANG";
 
   const loadAll = useCallback(async () => {
     setLoading(true);

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { AssetCondition, RequestStatus, RequestType } from "@prisma/client";
+import { ApprovalFlow, AssetCondition, RequestStatus, RequestType } from "@prisma/client";
 import { z } from "zod";
 import {
   auditScopeFromUnit,
@@ -8,6 +8,7 @@ import {
   scopeNotFoundResponse,
 } from "@/application/scope/branch-scope";
 import { formatRequestNumber } from "@/domain/asset-code";
+import type { DomainUnitType } from "@/domain/unit-hierarchy";
 import { validateWorkflowTransition } from "@/domain/workflow";
 import { getEnv } from "@/infrastructure/config/env";
 import { prisma } from "@/infrastructure/db/prisma";
@@ -52,13 +53,14 @@ export async function GET(request: Request) {
           name: true,
           condition: true,
           status: true,
-          unit: { select: { code: true, name: true } },
+          unit: { select: { id: true, code: true, name: true, type: true } },
           location: { select: { code: true, name: true } },
         },
       },
       requestedBy: { select: { id: true, name: true, nip: true, role: true } },
-      reviewedBy: { select: { id: true, name: true, nip: true } },
-      executedBy: { select: { id: true, name: true, nip: true } },
+      stage1ReviewedBy: { select: { id: true, name: true, nip: true, role: true } },
+      reviewedBy: { select: { id: true, name: true, nip: true, role: true } },
+      executedBy: { select: { id: true, name: true, nip: true, role: true } },
       fromUnit: { select: { code: true, name: true } },
       toUnit: { select: { code: true, name: true } },
       toLocation: { select: { code: true, name: true } },
@@ -88,22 +90,6 @@ export async function POST(request: Request) {
   }
 
   const data = parsed.data;
-  const decision = validateWorkflowTransition({
-    action: "SUBMIT",
-    actorId: auth.user.id,
-    actorRole: auth.user.role,
-    requestedById: auth.user.id,
-    requestType: data.type,
-    reason: data.reason,
-    mutationTarget: {
-      toUnitId: data.toUnitId,
-      toLocationId: data.toLocationId,
-      toHolder: data.toHolder,
-    },
-  });
-  if (!decision.allowed) {
-    return NextResponse.json({ error: decision.reason }, { status: 400 });
-  }
 
   const { scope, filters } = await getRequestScope(prisma, auth.user);
   const asset = await prisma.asset.findFirst({
@@ -119,6 +105,30 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
+
+  const decision = validateWorkflowTransition({
+    action: "SUBMIT",
+    actorId: auth.user.id,
+    actorRole: auth.user.role,
+    requestedById: auth.user.id,
+    requestType: data.type,
+    assetUnitType: asset.unit.type as DomainUnitType,
+    reason: data.reason,
+    mutationTarget: {
+      toUnitId: data.toUnitId,
+      toLocationId: data.toLocationId,
+      toHolder: data.toHolder,
+    },
+  });
+  if (!decision.allowed) {
+    return NextResponse.json({ error: decision.reason }, { status: 400 });
+  }
+
+  const initialStatus = decision.nextStatus as RequestStatus;
+  const approvalFlow =
+    decision.approvalFlow === "TWO_STAGE_KCP"
+      ? ApprovalFlow.TWO_STAGE_KCP
+      : ApprovalFlow.SINGLE_STAGE;
 
   if (data.type === RequestType.MUTASI) {
     const [toUnit, toLocation] = await Promise.all([
@@ -164,7 +174,8 @@ export async function POST(request: Request) {
         requestNumber,
         type: data.type,
         assetId: asset.id,
-        status: RequestStatus.MENUNGGU_PERSETUJUAN,
+        status: initialStatus,
+        approvalFlow,
         requestedById: auth.user.id,
         reason: data.reason,
         reportedCondition: data.reportedCondition ?? null,

@@ -76,7 +76,7 @@ export async function POST(
       const cas = await tx.assetRequest.updateMany({
         where: {
           id,
-          status: RequestStatus.MENUNGGU_PERSETUJUAN,
+          status: existing.status,
           requestedById: auth.user.id,
         },
         data: { status: RequestStatus.DIBATALKAN },
@@ -96,7 +96,7 @@ export async function POST(
           summary: `Pengajuan ${existing.requestNumber} (${existing.asset.assetCode}) dibatalkan oleh pengaju`,
           notes: parsed.data.notes?.trim() || null,
           metadata: {
-            before: { status: RequestStatus.MENUNGGU_PERSETUJUAN },
+            before: { status: existing.status },
             after: { status: RequestStatus.DIBATALKAN },
           },
           ipAddress: ip,

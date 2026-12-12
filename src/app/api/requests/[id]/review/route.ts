@@ -7,7 +7,12 @@ import {
   scopeNotFoundResponse,
 } from "@/application/scope/branch-scope";
 import type { DomainUnitType } from "@/domain/unit-hierarchy";
-import { validateWorkflowTransition, type DomainRequestStatus } from "@/domain/workflow";
+import {
+  TERMINAL_REQUEST_STATUSES,
+  validateWorkflowTransition,
+  type DomainApprovalFlow,
+  type DomainRequestStatus,
+} from "@/domain/workflow";
 import { getEnv } from "@/infrastructure/config/env";
 import { prisma } from "@/infrastructure/db/prisma";
 import { requireApiAuth } from "@/infrastructure/security/api-guard";
@@ -17,6 +22,12 @@ const reviewSchema = z.object({
   decision: z.enum(["APPROVE", "REJECT"]),
   notes: z.string().trim().max(500).optional(),
 });
+
+const PENDING_REVIEW_STATUSES = new Set<RequestStatus>([
+  RequestStatus.MENUNGGU_PERSETUJUAN,
+  RequestStatus.MENUNGGU_PERSETUJUAN_TAHAP_1,
+  RequestStatus.MENUNGGU_PERSETUJUAN_TAHAP_2,
+]);
 
 class ConflictError extends Error {}
 
@@ -59,7 +70,6 @@ export async function POST(
     return scopeNotFoundResponse();
   }
 
-  const useV2ApproverCheck = auth.user.role !== "KEPALA_BAGIAN";
   const check = validateWorkflowTransition({
     action: parsed.data.decision,
     actorId: auth.user.id,
@@ -68,52 +78,66 @@ export async function POST(
     stage1ReviewedById: existing.stage1ReviewedById,
     reviewedById: existing.reviewedById,
     currentStatus: existing.status as DomainRequestStatus,
-    ...(useV2ApproverCheck
-      ? {
-          requestType: existing.type,
-          assetUnitType: existing.asset.unit.type as DomainUnitType,
-        }
-      : {}),
+    requestType: existing.type,
+    assetUnitType: existing.asset.unit.type as DomainUnitType,
+    approvalFlow: existing.approvalFlow as DomainApprovalFlow,
     notes: parsed.data.notes,
   });
 
   if (!check.allowed) {
-    const isConflict = existing.status !== RequestStatus.MENUNGGU_PERSETUJUAN;
-    const isForbidden =
-      existing.requestedById === auth.user.id ||
-      check.reason.includes("berwenang") ||
-      check.reason.includes("disetujui oleh");
-    return NextResponse.json(
-      { error: check.reason },
-      { status: isForbidden ? 403 : isConflict ? 409 : 400 }
-    );
+    const isTerminalOrNotPending =
+      TERMINAL_REQUEST_STATUSES.has(existing.status as DomainRequestStatus) ||
+      !PENDING_REVIEW_STATUSES.has(existing.status);
+    const isMissingRejectNotes =
+      parsed.data.decision === "REJECT" &&
+      (!parsed.data.notes || parsed.data.notes.trim().length < 3);
+
+    const status = isTerminalOrNotPending ? 409 : isMissingRejectNotes ? 400 : 403;
+    return NextResponse.json({ error: check.reason }, { status });
   }
 
   const nextStatus = check.nextStatus as RequestStatus;
+  const isStage1 = check.stage === 1;
   const ip = getClientIp(request.headers, getEnv().TRUST_PROXY);
+  const now = new Date();
+  const auditScope = auditScopeFromUnit(existing.asset.unit);
 
   try {
     const updated = await prisma.$transaction(async (tx) => {
-      // Atomic Compare-And-Swap: guarantees only one concurrent approval/rejection can succeed
+      // Atomic Compare-And-Swap on current pending status: guarantees only one concurrent reviewer succeeds
       const cas = await tx.assetRequest.updateMany({
         where: {
           id,
-          status: RequestStatus.MENUNGGU_PERSETUJUAN,
+          status: existing.status,
         },
-        data: {
-          status: nextStatus,
-          reviewedById: auth.user.id,
-          reviewedAt: new Date(),
-          reviewNotes: parsed.data.notes?.trim() || null,
-        },
+        data: isStage1
+          ? {
+              status: nextStatus,
+              stage1ReviewedById: auth.user.id,
+              stage1ReviewedAt: now,
+              stage1ReviewNotes: parsed.data.notes?.trim() || null,
+            }
+          : {
+              status: nextStatus,
+              reviewedById: auth.user.id,
+              reviewedAt: now,
+              reviewNotes: parsed.data.notes?.trim() || null,
+            },
       });
 
       if (cas.count === 0) {
-        throw new ConflictError("Pengajuan ini sudah ditinjau atau diubah statusnya oleh proses lain.");
+        throw new ConflictError(
+          "Pengajuan ini sudah ditinjau atau diubah statusnya oleh proses lain."
+        );
       }
 
-      const action =
-        parsed.data.decision === "APPROVE" ? "REQUEST_APPROVED" : "REQUEST_REJECTED";
+      const action = isStage1
+        ? parsed.data.decision === "APPROVE"
+          ? "REQUEST_STAGE1_APPROVED"
+          : "REQUEST_STAGE1_REJECTED"
+        : parsed.data.decision === "APPROVE"
+          ? "REQUEST_APPROVED"
+          : "REQUEST_REJECTED";
 
       await tx.auditLog.create({
         data: {
@@ -124,15 +148,22 @@ export async function POST(
           entityId: id,
           summary: `Pengajuan ${existing.requestNumber} (${existing.asset.assetCode}) ${
             parsed.data.decision === "APPROVE" ? "disetujui" : "ditolak"
-          } oleh ${auth.user.role}`,
+          }${isStage1 ? " (Tahap 1)" : ""} oleh ${auth.user.role}`,
           notes: parsed.data.notes?.trim() || null,
           metadata: {
             requestNumber: existing.requestNumber,
-            before: { status: RequestStatus.MENUNGGU_PERSETUJUAN },
-            after: { status: nextStatus, reviewedById: auth.user.id },
+            stage: isStage1 ? 1 : check.stage ?? 1,
+            approvalFlow: existing.approvalFlow,
+            before: { status: existing.status },
+            after: {
+              status: nextStatus,
+              ...(isStage1
+                ? { stage1ReviewedById: auth.user.id }
+                : { reviewedById: auth.user.id }),
+            },
           },
           ipAddress: ip,
-          ...auditScopeFromUnit(existing.asset.unit),
+          ...auditScope,
         },
       });
 
