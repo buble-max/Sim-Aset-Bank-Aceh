@@ -65,28 +65,9 @@ describe("Task 8 — Damage Reports, 3-Stage Strict Workflow, Concurrency CAS & 
         prisma.asset.findUniqueOrThrow({ where: { assetCode: "BAS-ELK-2022-0001" } }),
       ]);
 
-    const pwHash = await hashPassword("DemoBank2026!");
     const [kasieKc, kepalaKc] = await Promise.all([
-      prisma.user.create({
-        data: {
-          nip: "T8-KU-KC",
-          name: "Kasie Umum Cabang",
-          email: "t8.ku@demo.bankaceh.local",
-          passwordHash: pwHash,
-          role: UserRole.KASIE_UMUM,
-          unitId: kcBna.id,
-        },
-      }),
-      prisma.user.create({
-        data: {
-          nip: "T8-KPC-KC",
-          name: "Kepala Cabang Banda Aceh",
-          email: "t8.kpc@demo.bankaceh.local",
-          passwordHash: pwHash,
-          role: UserRole.KEPALA_CABANG,
-          unitId: kcBna.id,
-        },
-      }),
+      prisma.user.findUniqueOrThrow({ where: { email: "kasie.umum.bna@demo.bankaceh.local" } }),
+      prisma.user.findUniqueOrThrow({ where: { email: "kacab.bna@demo.bankaceh.local" } }),
     ]);
 
     kabagId = kabag.id;
@@ -221,7 +202,7 @@ describe("Task 8 — Damage Reports, 3-Stage Strict Workflow, Concurrency CAS & 
     const listDmg = await getDamages(buildTestRequest("/api/damage-reports", { cookieToken: stafToken }));
     expect(listDmg.status).toBe(200);
     const dmgJson = (await listDmg.json()) as { reports: Array<{ asset: { unit: { code: string } } }> };
-    expect(dmgJson.reports.every((r) => r.asset.unit.code === "KC-BNA")).toBe(true);
+    expect(dmgJson.reports.every((r) => ["KC-BNA", "KCP-LMN"].includes(r.asset.unit.code))).toBe(true);
   });
 
   test("damage report does NOT mutate asset condition until verified; verification links PERBAIKAN request and full repair closes damage report", async () => {

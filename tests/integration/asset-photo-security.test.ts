@@ -108,16 +108,7 @@ describe("Task 15 — Asset Photo Upload Security, Private Serving, EXIF Strippi
       data: { unitId: kcLsm.id, code: "PHT-B-01", name: "Ruang Cabang B" },
     });
     const [acA, acB] = await Promise.all([
-      prisma.user.create({
-        data: {
-          nip: "PHT-ACA-01",
-          name: "Admin Cabang A",
-          email: "pht.aca@demo.bankaceh.local",
-          passwordHash: pwHash,
-          role: UserRole.ADMIN_CABANG,
-          unitId: kcBna.id,
-        },
-      }),
+      prisma.user.findUniqueOrThrow({ where: { email: "admin.bna@demo.bankaceh.local" } }),
       prisma.user.create({
         data: {
           nip: "PHT-ACB-01",

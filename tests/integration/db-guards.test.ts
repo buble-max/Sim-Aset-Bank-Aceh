@@ -38,11 +38,11 @@ describe("Database Security & Append-Only Guards (asset_bank_test)", () => {
     async () => {
       await runDemoSeed(appPrisma);
       const countAfterFirst = await appPrisma.auditLog.count();
-      expect(countAfterFirst).toBe(1);
+      expect(countAfterFirst).toBe(3);
 
       await runDemoSeed(appPrisma);
       const countAfterSecond = await appPrisma.auditLog.count();
-      expect(countAfterSecond).toBe(1);
+      expect(countAfterSecond).toBe(3);
     },
     45_000
   );

@@ -227,16 +227,7 @@ describe("Task 7 — Public 5-Field QR Scan, Anti-Enumeration & Rate Limit (asse
       data: { unitId: kcLsm.id, code: "SCB-01", name: "Ruang Brankas Cabang B" },
     });
     const [acA, acB] = await Promise.all([
-      prisma.user.create({
-        data: {
-          nip: "SCAN-ACA-01",
-          name: "Admin Cabang A",
-          email: "scan.aca@demo.bankaceh.local",
-          passwordHash: pwHash,
-          role: UserRole.ADMIN_CABANG,
-          unitId: kcBna.id,
-        },
-      }),
+      prisma.user.findUniqueOrThrow({ where: { email: "admin.bna@demo.bankaceh.local" } }),
       prisma.user.create({
         data: {
           nip: "SCAN-ACB-01",

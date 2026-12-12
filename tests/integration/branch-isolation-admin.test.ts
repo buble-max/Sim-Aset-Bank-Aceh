@@ -109,100 +109,31 @@ describe("Task 13 — Branch/KCP Isolation (Anti-IDOR), ADMIN_CABANG Governance,
     adminPusatToken = (await createSession(prisma, adminPusat.id)).rawToken;
     auditorToken = (await createSession(prisma, auditor.id)).rawToken;
 
-    // Create Branch B (KC-LSM) + KCP for each branch (KCP-LMN under KC-BNA, KCP-KRU under KC-LSM)
-    const kcpLmn = await prisma.unit.create({
-      data: {
-        code: "KCP-LMN",
-        name: "KCP Lamnyong (Dummy)",
-        type: UnitType.KCP,
-        parentUnitId: kcBna.id,
-      },
-    });
-    const kcLsm = await prisma.unit.create({
-      data: {
-        code: "KC-LSM",
-        name: "Kantor Cabang Lhokseumawe (Dummy)",
-        type: UnitType.KANTOR_CABANG,
-      },
-    });
-    const kcpKru = await prisma.unit.create({
-      data: {
-        code: "KCP-KRU",
-        name: "KCP Krueng Geukueh (Dummy)",
-        type: UnitType.KCP,
-        parentUnitId: kcLsm.id,
-      },
-    });
+    // Use seeded Branch B (KC-LSM) + KCP for each branch (KCP-LMN under KC-BNA, KCP-KRU under KC-LSM)
+    const [kcpLmn, kcLsm, kcpKru] = await Promise.all([
+      prisma.unit.findUniqueOrThrow({ where: { code: "KCP-LMN" } }),
+      prisma.unit.findUniqueOrThrow({ where: { code: "KC-LSM" } }),
+      prisma.unit.findUniqueOrThrow({ where: { code: "KCP-KRU" } }),
+    ]);
     kcpLmnId = kcpLmn.id;
     kcLsmId = kcLsm.id;
     kcpKruId = kcpKru.id;
 
     const [locLmn, locLsm, locKru] = await Promise.all([
-      prisma.location.create({
-        data: { unitId: kcpLmn.id, code: "LMN-01", name: "Ruang Layanan KCP Lamnyong" },
-      }),
-      prisma.location.create({
-        data: { unitId: kcLsm.id, code: "LSM-01", name: "Ruang Teller KC Lhokseumawe" },
-      }),
-      prisma.location.create({
-        data: { unitId: kcpKru.id, code: "KRU-01", name: "Ruang Layanan KCP Krueng Geukueh" },
-      }),
+      prisma.location.findFirstOrThrow({ where: { unitId: kcpLmn.id } }),
+      prisma.location.findFirstOrThrow({ where: { unitId: kcLsm.id } }),
+      prisma.location.findFirstOrThrow({ where: { unitId: kcpKru.id } }),
     ]);
     locLmnId = locLmn.id;
     locLsmId = locLsm.id;
 
-    // Users in KC-BNA & KC-LSM
+    // Seeded active users in KC-BNA & KC-LSM
     const [acBna, kcBnaOld, acLsm, kcLsmHead, stafKcpLmn] = await Promise.all([
-      prisma.user.create({
-        data: {
-          nip: "BNA-AC-001",
-          name: "Admin Cabang Banda Aceh",
-          email: "ac.bna@demo.bankaceh.local",
-          passwordHash: pwHash,
-          role: UserRole.ADMIN_CABANG,
-          unitId: kcBna.id,
-        },
-      }),
-      prisma.user.create({
-        data: {
-          nip: "BNA-KPC-001",
-          name: "Kepala Cabang Banda Aceh Lama",
-          email: "kpc.bna.old@demo.bankaceh.local",
-          passwordHash: pwHash,
-          role: UserRole.KEPALA_CABANG,
-          unitId: kcBna.id,
-        },
-      }),
-      prisma.user.create({
-        data: {
-          nip: "LSM-AC-001",
-          name: "Admin Cabang Lhokseumawe",
-          email: "ac.lsm@demo.bankaceh.local",
-          passwordHash: pwHash,
-          role: UserRole.ADMIN_CABANG,
-          unitId: kcLsm.id,
-        },
-      }),
-      prisma.user.create({
-        data: {
-          nip: "LSM-KPC-001",
-          name: "Kepala Cabang Lhokseumawe",
-          email: "kpc.lsm@demo.bankaceh.local",
-          passwordHash: pwHash,
-          role: UserRole.KEPALA_CABANG,
-          unitId: kcLsm.id,
-        },
-      }),
-      prisma.user.create({
-        data: {
-          nip: "LMN-SKCP-001",
-          name: "Staf KCP Lamnyong",
-          email: "staf.lmn@demo.bankaceh.local",
-          passwordHash: pwHash,
-          role: UserRole.STAF_KCP,
-          unitId: kcpLmn.id,
-        },
-      }),
+      prisma.user.findUniqueOrThrow({ where: { email: "admin.bna@demo.bankaceh.local" } }),
+      prisma.user.findUniqueOrThrow({ where: { email: "kacab.bna@demo.bankaceh.local" } }),
+      prisma.user.findUniqueOrThrow({ where: { email: "admin.lsm@demo.bankaceh.local" } }),
+      prisma.user.findUniqueOrThrow({ where: { email: "kacab.lsm@demo.bankaceh.local" } }),
+      prisma.user.findUniqueOrThrow({ where: { email: "staf.lmn@demo.bankaceh.local" } }),
     ]);
 
     adminCabangBnaId = acBna.id;

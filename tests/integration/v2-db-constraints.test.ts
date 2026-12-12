@@ -40,7 +40,14 @@ describe("Task 11 — Additive V2 Schema, Partial Unique Indexes & SoD DB Constr
   });
 
   test("supports KCP unit under KANTOR_CABANG and all 6 new branch/KCP roles", async () => {
-    const kc = await appPrisma.unit.findUniqueOrThrow({ where: { code: "KC-BNA" } });
+    const kc = await appPrisma.unit.create({
+      data: {
+        code: "KC-TEST-01",
+        name: "KC Pengujian Constraint 01",
+        type: UnitType.KANTOR_CABANG,
+        address: "Jl. Contoh Cabang Uji No. 1",
+      },
+    });
 
     const kcp = await appPrisma.unit.create({
       data: {
@@ -109,7 +116,7 @@ describe("Task 11 — Additive V2 Schema, Partial Unique Indexes & SoD DB Constr
   });
 
   test("allows MENUNGGU_AKTIVASI KEPALA_CABANG/KEPALA_KCP alongside active incumbent and enforces atomic handoff + single STAF_KCP", async () => {
-    const kc = await appPrisma.unit.findUniqueOrThrow({ where: { code: "KC-BNA" } });
+    const kc = await appPrisma.unit.findUniqueOrThrow({ where: { code: "KC-TEST-01" } });
     const kcp = await appPrisma.unit.findUniqueOrThrow({ where: { code: "KCP-TEST-01" } });
     const adminPusat = await appPrisma.user.findUniqueOrThrow({
       where: { email: "admin@demo.bankaceh.local" },
@@ -283,9 +290,10 @@ describe("Task 11 — Additive V2 Schema, Partial Unique Indexes & SoD DB Constr
   });
 
   test("enforces 2-stage workflow SoD constraints on asset_requests and supports photo metadata & scoped append-only audit_logs", async () => {
-    const kc = await appPrisma.unit.findUniqueOrThrow({ where: { code: "KC-BNA" } });
+    const kc = await appPrisma.unit.findUniqueOrThrow({ where: { code: "KC-TEST-01" } });
+    const kcBna = await appPrisma.unit.findUniqueOrThrow({ where: { code: "KC-BNA" } });
     const kcp = await appPrisma.unit.findUniqueOrThrow({ where: { code: "KCP-TEST-01" } });
-    const asset = await appPrisma.asset.findFirstOrThrow({ where: { unitId: kc.id } });
+    const asset = await appPrisma.asset.findFirstOrThrow({ where: { unitId: kcBna.id } });
     const stafKcp = await appPrisma.user.findUniqueOrThrow({
       where: { email: "t11-skcp-1@demo.bankaceh.local" },
     });

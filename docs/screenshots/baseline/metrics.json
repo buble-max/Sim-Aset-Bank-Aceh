@@ -1,0 +1,227 @@
+{
+  "capturedAt": "2026-12-12T13:27:26.377Z",
+  "account": "admin@demo.bankaceh.local",
+  "sampleAssetCode": "BAS-ELK-2024-0002",
+  "metrics": [
+    {
+      "viewport": "1366x768",
+      "slug": "01-login",
+      "route": "/login",
+      "clientWidth": 1366,
+      "scrollWidth": 1366,
+      "scrollHeight": 768,
+      "hasHorizontalOverflow": false,
+      "fileSizeBytes": 34968
+    },
+    {
+      "viewport": "1366x768",
+      "slug": "11-scan-qr-public",
+      "route": "/scan/[qrToken]",
+      "clientWidth": 1366,
+      "scrollWidth": 1366,
+      "scrollHeight": 768,
+      "hasHorizontalOverflow": false,
+      "fileSizeBytes": 18880
+    },
+    {
+      "viewport": "1366x768",
+      "slug": "02-dashboard",
+      "route": "/",
+      "clientWidth": 1366,
+      "scrollWidth": 1366,
+      "scrollHeight": 970,
+      "hasHorizontalOverflow": false,
+      "fileSizeBytes": 64392
+    },
+    {
+      "viewport": "1366x768",
+      "slug": "03-assets",
+      "route": "/assets",
+      "clientWidth": 1366,
+      "scrollWidth": 1366,
+      "scrollHeight": 3132,
+      "hasHorizontalOverflow": false,
+      "fileSizeBytes": 235888
+    },
+    {
+      "viewport": "1366x768",
+      "slug": "04-asset-detail",
+      "route": "/assets/[id]",
+      "clientWidth": 1366,
+      "scrollWidth": 1366,
+      "scrollHeight": 1433,
+      "hasHorizontalOverflow": false,
+      "fileSizeBytes": 89826
+    },
+    {
+      "viewport": "1366x768",
+      "slug": "05-requests",
+      "route": "/requests",
+      "clientWidth": 1366,
+      "scrollWidth": 1366,
+      "scrollHeight": 768,
+      "hasHorizontalOverflow": false,
+      "fileSizeBytes": 38692
+    },
+    {
+      "viewport": "1366x768",
+      "slug": "06-maintenance",
+      "route": "/maintenance",
+      "clientWidth": 1366,
+      "scrollWidth": 1366,
+      "scrollHeight": 768,
+      "hasHorizontalOverflow": false,
+      "fileSizeBytes": 44720
+    },
+    {
+      "viewport": "1366x768",
+      "slug": "07-reports",
+      "route": "/reports",
+      "clientWidth": 1366,
+      "scrollWidth": 1366,
+      "scrollHeight": 3984,
+      "hasHorizontalOverflow": false,
+      "fileSizeBytes": 228172
+    },
+    {
+      "viewport": "1366x768",
+      "slug": "08-master",
+      "route": "/master",
+      "clientWidth": 1366,
+      "scrollWidth": 1366,
+      "scrollHeight": 777,
+      "hasHorizontalOverflow": false,
+      "fileSizeBytes": 56382
+    },
+    {
+      "viewport": "1366x768",
+      "slug": "09-audit-logs",
+      "route": "/audit-logs",
+      "clientWidth": 1366,
+      "scrollWidth": 1366,
+      "scrollHeight": 768,
+      "hasHorizontalOverflow": false,
+      "fileSizeBytes": 52688
+    },
+    {
+      "viewport": "1366x768",
+      "slug": "10-scan",
+      "route": "/scan",
+      "clientWidth": 1366,
+      "scrollWidth": 1366,
+      "scrollHeight": 810,
+      "hasHorizontalOverflow": false,
+      "fileSizeBytes": 22166
+    },
+    {
+      "viewport": "1920x1080",
+      "slug": "01-login",
+      "route": "/login",
+      "clientWidth": 1920,
+      "scrollWidth": 1920,
+      "scrollHeight": 1080,
+      "hasHorizontalOverflow": false,
+      "fileSizeBytes": 37326
+    },
+    {
+      "viewport": "1920x1080",
+      "slug": "11-scan-qr-public",
+      "route": "/scan/[qrToken]",
+      "clientWidth": 1920,
+      "scrollWidth": 1920,
+      "scrollHeight": 1080,
+      "hasHorizontalOverflow": false,
+      "fileSizeBytes": 21098
+    },
+    {
+      "viewport": "1920x1080",
+      "slug": "02-dashboard",
+      "route": "/",
+      "clientWidth": 1920,
+      "scrollWidth": 1920,
+      "scrollHeight": 1080,
+      "hasHorizontalOverflow": false,
+      "fileSizeBytes": 65482
+    },
+    {
+      "viewport": "1920x1080",
+      "slug": "03-assets",
+      "route": "/assets",
+      "clientWidth": 1920,
+      "scrollWidth": 1920,
+      "scrollHeight": 2576,
+      "hasHorizontalOverflow": false,
+      "fileSizeBytes": 237372
+    },
+    {
+      "viewport": "1920x1080",
+      "slug": "04-asset-detail",
+      "route": "/assets/[id]",
+      "clientWidth": 1920,
+      "scrollWidth": 1920,
+      "scrollHeight": 1417,
+      "hasHorizontalOverflow": false,
+      "fileSizeBytes": 91082
+    },
+    {
+      "viewport": "1920x1080",
+      "slug": "05-requests",
+      "route": "/requests",
+      "clientWidth": 1920,
+      "scrollWidth": 1920,
+      "scrollHeight": 1080,
+      "hasHorizontalOverflow": false,
+      "fileSizeBytes": 41402
+    },
+    {
+      "viewport": "1920x1080",
+      "slug": "06-maintenance",
+      "route": "/maintenance",
+      "clientWidth": 1920,
+      "scrollWidth": 1920,
+      "scrollHeight": 1080,
+      "hasHorizontalOverflow": false,
+      "fileSizeBytes": 47030
+    },
+    {
+      "viewport": "1920x1080",
+      "slug": "07-reports",
+      "route": "/reports",
+      "clientWidth": 1920,
+      "scrollWidth": 1920,
+      "scrollHeight": 2736,
+      "hasHorizontalOverflow": false,
+      "fileSizeBytes": 246316
+    },
+    {
+      "viewport": "1920x1080",
+      "slug": "08-master",
+      "route": "/master",
+      "clientWidth": 1920,
+      "scrollWidth": 1920,
+      "scrollHeight": 1080,
+      "hasHorizontalOverflow": false,
+      "fileSizeBytes": 56302
+    },
+    {
+      "viewport": "1920x1080",
+      "slug": "09-audit-logs",
+      "route": "/audit-logs",
+      "clientWidth": 1920,
+      "scrollWidth": 1920,
+      "scrollHeight": 1080,
+      "hasHorizontalOverflow": false,
+      "fileSizeBytes": 58402
+    },
+    {
+      "viewport": "1920x1080",
+      "slug": "10-scan",
+      "route": "/scan",
+      "clientWidth": 1920,
+      "scrollWidth": 1920,
+      "scrollHeight": 1080,
+      "hasHorizontalOverflow": false,
+      "fileSizeBytes": 24106
+    }
+  ]
+}

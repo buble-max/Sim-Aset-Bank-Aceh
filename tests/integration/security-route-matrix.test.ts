@@ -538,18 +538,10 @@ describe("Task 10 — Security & SoD Final Matrix Audit (asset_bank_test)", () =
     });
 
     const [acA, kcHeadA, kasieUmumA, kasieOpsA, kepalaKcpA, stafKcpA, acB] = await Promise.all([
-      prisma.user.create({
-        data: { nip: "MTR-ACA", name: "AC A", email: "mtr.aca@demo.bankaceh.local", passwordHash: pwHash, role: UserRole.ADMIN_CABANG, unitId: kcBna.id },
-      }),
-      prisma.user.create({
-        data: { nip: "MTR-KCA", name: "KC A", email: "mtr.kca@demo.bankaceh.local", passwordHash: pwHash, role: UserRole.KEPALA_CABANG, unitId: kcBna.id },
-      }),
-      prisma.user.create({
-        data: { nip: "MTR-KUA", name: "KU A", email: "mtr.kua@demo.bankaceh.local", passwordHash: pwHash, role: UserRole.KASIE_UMUM, unitId: kcBna.id },
-      }),
-      prisma.user.create({
-        data: { nip: "MTR-KOA", name: "KO A", email: "mtr.koa@demo.bankaceh.local", passwordHash: pwHash, role: UserRole.KASIE_OPERASIONAL, unitId: kcBna.id },
-      }),
+      prisma.user.findUniqueOrThrow({ where: { email: "admin.bna@demo.bankaceh.local" } }),
+      prisma.user.findUniqueOrThrow({ where: { email: "kacab.bna@demo.bankaceh.local" } }),
+      prisma.user.findUniqueOrThrow({ where: { email: "kasie.umum.bna@demo.bankaceh.local" } }),
+      prisma.user.findUniqueOrThrow({ where: { email: "kasie.ops.bna@demo.bankaceh.local" } }),
       prisma.user.create({
         data: { nip: "MTR-KKCPA", name: "KKCP A", email: "mtr.kkcpa@demo.bankaceh.local", passwordHash: pwHash, role: UserRole.KEPALA_KCP, unitId: kcpBna.id },
       }),

@@ -630,10 +630,10 @@
 - Modify: `Projek/README.md` (perbarui daftar akun demo 10 peran, arsitektur KCP, alur persetujuan 2-tahap, konfigurasi `UPLOAD_DIR` pada volume persisten + panduan backup `UPLOAD_DIR` selain `pg_dump` + catatan operasional foto perangkat saja tanpa layar login/ruangan/data sensitif, serta checklist deployment akhir: reverse proxy HTTPS, env produksi, akun privileged via CLI, backup + uji restore, uji kamera scanner QR di HP)
 - Create/Modify Tests: `Projek/tests/e2e/v2-branch-kcp-layout.spec.ts`, `Projek/tests/e2e/responsive-matrix.spec.ts`, `Projek/tests/integration/security-route-matrix.test.ts`
 
-- [ ] **Step 0: Ambil screenshot baseline desktop (`1366×768` & `1920×1080`) SEBELUM mengubah layout**
+- [x] **Step 0: Ambil screenshot baseline desktop (`1366×768` & `1920×1080`) SEBELUM mengubah layout**
   Ambil screenshot baseline untuk `/login`, `/`, `/assets`, `/assets/[id]`, `/requests`, `/maintenance`, `/reports`, `/master`, `/audit-logs`, dan `/scan` pada viewport `1366×768` dan `1920×1080` agar dapat dibandingkan setelah implementasi.
 
-- [ ] **Step 1: Perbarui `prisma/seed.ts` dengan struktur 1 KP + 2 Cabang + 2 KCP, akun uji 10 peran, dan foto contoh dummy WebP sintetis (idempoten)**
+- [x] **Step 1: Perbarui `prisma/seed.ts` dengan struktur 1 KP + 2 Cabang + 2 KCP, akun uji 10 peran, dan foto contoh dummy WebP sintetis (idempoten)**
   Verifikasi `bun test tests/integration/db-guards.test.ts` tetap hijau (idempotensi seed & produksi guard).
 
 - [ ] **Step 2: Bangun `PageContainer`, `PageHeader`, `SummaryStatGrid`, `PaginationBar`, seragamkan `/assets` & `/reports`, dan terapkan responsif otomatis (a–g) tanpa mengubah desain desktop**

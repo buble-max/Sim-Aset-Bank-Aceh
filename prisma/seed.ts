@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import {
+  ApprovalFlow,
   AssetCondition,
   AssetStatus,
   DamageReportStatus,
@@ -10,6 +11,7 @@ import {
   RequestStatus,
   RequestType,
   UnitType,
+  UserAccountStatus,
   UserRole,
 } from "@prisma/client";
 import { hashPassword } from "../src/infrastructure/auth/password";
@@ -43,7 +45,7 @@ export async function runDemoSeed(
   const shouldSeedPhotos =
     options.seedSamplePhotos ?? process.env.USE_TEST_DB !== "true";
 
-  // 1. Units (1-level hierarchy: Kantor Pusat -> 3 Divisi, plus 1 Kantor Cabang)
+  // 1. Units (1 Kantor Pusat + 3 Divisi, 2 Kantor Cabang + masing-masing 1 KCP)
   const kp = await prisma.unit.upsert({
     where: { code: "KP" },
     update: { name: "Kantor Pusat PT Bank Aceh Syariah (Dummy)", type: UnitType.KANTOR_PUSAT },
@@ -102,7 +104,42 @@ export async function runDemoSeed(
     },
   });
 
-  // 2. Locations
+  const kcpLmn = await prisma.unit.upsert({
+    where: { code: "KCP-LMN" },
+    update: { parentUnitId: kcBna.id, type: UnitType.KCP },
+    create: {
+      code: "KCP-LMN",
+      name: "KCP Lamnyong (Dummy)",
+      type: UnitType.KCP,
+      parentUnitId: kcBna.id,
+      address: "Jl. T. Nyak Arief Simpang Lamnyong, Banda Aceh",
+    },
+  });
+
+  const kcLsm = await prisma.unit.upsert({
+    where: { code: "KC-LSM" },
+    update: {},
+    create: {
+      code: "KC-LSM",
+      name: "Kantor Cabang Lhokseumawe (Dummy)",
+      type: UnitType.KANTOR_CABANG,
+      address: "Jl. Merdeka No. 18, Lhokseumawe",
+    },
+  });
+
+  const kcpKru = await prisma.unit.upsert({
+    where: { code: "KCP-KRU" },
+    update: { parentUnitId: kcLsm.id, type: UnitType.KCP },
+    create: {
+      code: "KCP-KRU",
+      name: "KCP Krueng Geukueh (Dummy)",
+      type: UnitType.KCP,
+      parentUnitId: kcLsm.id,
+      address: "Jl. Medan - Banda Aceh Km 255, Dewantara",
+    },
+  });
+
+  // 2. Locations across all 8 units
   const locUmum = await prisma.location.upsert({
     where: { unitId_code: { unitId: kpUmum.id, code: "R-LOG-01" } },
     update: {},
@@ -127,6 +164,12 @@ export async function runDemoSeed(
     create: { unitId: kpTi.id, code: "R-TI-02", name: "Ruang Kerja Engineering TI", floor: "Lantai 4" },
   });
 
+  const locOps = await prisma.location.upsert({
+    where: { unitId_code: { unitId: kpOps.id, code: "R-OPS-01" } },
+    update: {},
+    create: { unitId: kpOps.id, code: "R-OPS-01", name: "Ruang Audit & Operasional Pusat", floor: "Lantai 3" },
+  });
+
   const locTeller = await prisma.location.upsert({
     where: { unitId_code: { unitId: kcBna.id, code: "KC-TLR-01" } },
     update: {},
@@ -137,6 +180,30 @@ export async function runDemoSeed(
     where: { unitId_code: { unitId: kcBna.id, code: "KC-RPT-01" } },
     update: {},
     create: { unitId: kcBna.id, code: "KC-RPT-01", name: "Ruang Rapat & Back Office Cabang", floor: "Lantai 2" },
+  });
+
+  const locLmn = await prisma.location.upsert({
+    where: { unitId_code: { unitId: kcpLmn.id, code: "LMN-01" } },
+    update: {},
+    create: { unitId: kcpLmn.id, code: "LMN-01", name: "Area Layanan & Teller KCP Lamnyong", floor: "Lantai 1" },
+  });
+
+  const locLsmTeller = await prisma.location.upsert({
+    where: { unitId_code: { unitId: kcLsm.id, code: "LSM-TLR-01" } },
+    update: {},
+    create: { unitId: kcLsm.id, code: "LSM-TLR-01", name: "Area Teller & Layanan KC Lhokseumawe", floor: "Lantai 1" },
+  });
+
+  const locLsmBo = await prisma.location.upsert({
+    where: { unitId_code: { unitId: kcLsm.id, code: "LSM-BO-01" } },
+    update: {},
+    create: { unitId: kcLsm.id, code: "LSM-BO-01", name: "Ruang Back Office & Pimpinan KC Lhokseumawe", floor: "Lantai 2" },
+  });
+
+  const locKru = await prisma.location.upsert({
+    where: { unitId_code: { unitId: kcpKru.id, code: "KRU-01" } },
+    update: {},
+    create: { unitId: kcpKru.id, code: "KRU-01", name: "Area Layanan & Teller KCP Krueng Geukueh", floor: "Lantai 1" },
   });
 
   // 3. Asset Categories (straight-line default useful life)
@@ -184,7 +251,7 @@ export async function runDemoSeed(
     },
   });
 
-  // 4. Dummy Users (development/demo ONLY; production accounts MUST use CLI)
+  // 4. Dummy Users covering ALL 10 roles (AKTIF in demo seed; production MUST use CLI)
   const demoPasswordHash = await hashPassword("DemoBank2026!");
 
   const adminUser = await prisma.user.upsert({
@@ -196,6 +263,8 @@ export async function runDemoSeed(
       email: "admin@demo.bankaceh.local",
       passwordHash: demoPasswordHash,
       role: UserRole.ADMIN_ASET,
+      accountStatus: UserAccountStatus.AKTIF,
+      isActive: true,
       unitId: kpUmum.id,
     },
   });
@@ -209,6 +278,8 @@ export async function runDemoSeed(
       email: "staf@demo.bankaceh.local",
       passwordHash: demoPasswordHash,
       role: UserRole.STAF_UNIT,
+      accountStatus: UserAccountStatus.AKTIF,
+      isActive: true,
       unitId: kcBna.id,
     },
   });
@@ -222,6 +293,8 @@ export async function runDemoSeed(
       email: "kabag@demo.bankaceh.local",
       passwordHash: demoPasswordHash,
       role: UserRole.KEPALA_BAGIAN,
+      accountStatus: UserAccountStatus.AKTIF,
+      isActive: true,
       unitId: kpUmum.id,
     },
   });
@@ -235,11 +308,227 @@ export async function runDemoSeed(
       email: "auditor@demo.bankaceh.local",
       passwordHash: demoPasswordHash,
       role: UserRole.AUDITOR,
+      accountStatus: UserAccountStatus.AKTIF,
+      isActive: true,
       unitId: kpOps.id,
     },
   });
 
-  // 5. Sample Dummy Assets (12 assets across all 4 categories & units)
+  // HQ Kasie accounts
+  await prisma.user.upsert({
+    where: { email: "kasie.umum.kp@demo.bankaceh.local" },
+    update: {},
+    create: {
+      nip: "DEMO-KSU-KP",
+      name: "Bustamam Arif (Kasie Umum Pusat - Dummy)",
+      email: "kasie.umum.kp@demo.bankaceh.local",
+      passwordHash: demoPasswordHash,
+      role: UserRole.KASIE_UMUM,
+      accountStatus: UserAccountStatus.AKTIF,
+      isActive: true,
+      unitId: kpUmum.id,
+    },
+  });
+
+  await prisma.user.upsert({
+    where: { email: "kasie.ops.kp@demo.bankaceh.local" },
+    update: {},
+    create: {
+      nip: "DEMO-KSO-KP",
+      name: "Miftahul Jannah (Kasie Ops Pusat - Dummy)",
+      email: "kasie.ops.kp@demo.bankaceh.local",
+      passwordHash: demoPasswordHash,
+      role: UserRole.KASIE_OPERASIONAL,
+      accountStatus: UserAccountStatus.AKTIF,
+      isActive: true,
+      unitId: kpUmum.id,
+    },
+  });
+
+  // KC-BNA & KCP-LMN accounts (6 new roles active)
+  const adminBna = await prisma.user.upsert({
+    where: { email: "admin.bna@demo.bankaceh.local" },
+    update: {},
+    create: {
+      nip: "DEMO-ACB-001",
+      name: "M. Iqbal Pratama (Admin Cabang BNA - Dummy)",
+      email: "admin.bna@demo.bankaceh.local",
+      passwordHash: demoPasswordHash,
+      role: UserRole.ADMIN_CABANG,
+      accountStatus: UserAccountStatus.AKTIF,
+      isActive: true,
+      unitId: kcBna.id,
+    },
+  });
+
+  await prisma.user.upsert({
+    where: { email: "kacab.bna@demo.bankaceh.local" },
+    update: {},
+    create: {
+      nip: "DEMO-KCB-001",
+      name: "Irwansyah Putra (Kepala Cabang BNA - Dummy)",
+      email: "kacab.bna@demo.bankaceh.local",
+      passwordHash: demoPasswordHash,
+      role: UserRole.KEPALA_CABANG,
+      accountStatus: UserAccountStatus.AKTIF,
+      isActive: true,
+      unitId: kcBna.id,
+    },
+  });
+
+  await prisma.user.upsert({
+    where: { email: "kasie.umum.bna@demo.bankaceh.local" },
+    update: {},
+    create: {
+      nip: "DEMO-KSU-BNA",
+      name: "Zulfikar Hasan (Kasie Umum BNA - Dummy)",
+      email: "kasie.umum.bna@demo.bankaceh.local",
+      passwordHash: demoPasswordHash,
+      role: UserRole.KASIE_UMUM,
+      accountStatus: UserAccountStatus.AKTIF,
+      isActive: true,
+      unitId: kcBna.id,
+    },
+  });
+
+  await prisma.user.upsert({
+    where: { email: "kasie.ops.bna@demo.bankaceh.local" },
+    update: {},
+    create: {
+      nip: "DEMO-KSO-BNA",
+      name: "Nurul Hidayah (Kasie Ops BNA - Dummy)",
+      email: "kasie.ops.bna@demo.bankaceh.local",
+      passwordHash: demoPasswordHash,
+      role: UserRole.KASIE_OPERASIONAL,
+      accountStatus: UserAccountStatus.AKTIF,
+      isActive: true,
+      unitId: kcBna.id,
+    },
+  });
+
+  const kakcpLmn = await prisma.user.upsert({
+    where: { email: "kakcp.lmn@demo.bankaceh.local" },
+    update: {},
+    create: {
+      nip: "DEMO-KKP-LMN",
+      name: "Faisal Ramadhan (Kepala KCP Lamnyong - Dummy)",
+      email: "kakcp.lmn@demo.bankaceh.local",
+      passwordHash: demoPasswordHash,
+      role: UserRole.KEPALA_KCP,
+      accountStatus: UserAccountStatus.AKTIF,
+      isActive: true,
+      unitId: kcpLmn.id,
+    },
+  });
+
+  const stafLmn = await prisma.user.upsert({
+    where: { email: "staf.lmn@demo.bankaceh.local" },
+    update: {},
+    create: {
+      nip: "DEMO-SKP-LMN",
+      name: "Rina Maulida (Staf KCP Lamnyong - Dummy)",
+      email: "staf.lmn@demo.bankaceh.local",
+      passwordHash: demoPasswordHash,
+      role: UserRole.STAF_KCP,
+      accountStatus: UserAccountStatus.AKTIF,
+      isActive: true,
+      unitId: kcpLmn.id,
+    },
+  });
+
+  // KC-LSM & KCP-KRU accounts (Branch 2 + KCP 2 for cross-branch isolation)
+  const adminLsm = await prisma.user.upsert({
+    where: { email: "admin.lsm@demo.bankaceh.local" },
+    update: {},
+    create: {
+      nip: "DEMO-ACB-002",
+      name: "Reza Mahendra (Admin Cabang LSM - Dummy)",
+      email: "admin.lsm@demo.bankaceh.local",
+      passwordHash: demoPasswordHash,
+      role: UserRole.ADMIN_CABANG,
+      accountStatus: UserAccountStatus.AKTIF,
+      isActive: true,
+      unitId: kcLsm.id,
+    },
+  });
+
+  await prisma.user.upsert({
+    where: { email: "kacab.lsm@demo.bankaceh.local" },
+    update: {},
+    create: {
+      nip: "DEMO-KCB-002",
+      name: "Tgk. Syahrul Anwar (Kepala Cabang LSM - Dummy)",
+      email: "kacab.lsm@demo.bankaceh.local",
+      passwordHash: demoPasswordHash,
+      role: UserRole.KEPALA_CABANG,
+      accountStatus: UserAccountStatus.AKTIF,
+      isActive: true,
+      unitId: kcLsm.id,
+    },
+  });
+
+  await prisma.user.upsert({
+    where: { email: "kasie.umum.lsm@demo.bankaceh.local" },
+    update: {},
+    create: {
+      nip: "DEMO-KSU-LSM",
+      name: "Hendra Saputra (Kasie Umum LSM - Dummy)",
+      email: "kasie.umum.lsm@demo.bankaceh.local",
+      passwordHash: demoPasswordHash,
+      role: UserRole.KASIE_UMUM,
+      accountStatus: UserAccountStatus.AKTIF,
+      isActive: true,
+      unitId: kcLsm.id,
+    },
+  });
+
+  await prisma.user.upsert({
+    where: { email: "kasie.ops.lsm@demo.bankaceh.local" },
+    update: {},
+    create: {
+      nip: "DEMO-KSO-LSM",
+      name: "Yuni Kartika (Kasie Ops LSM - Dummy)",
+      email: "kasie.ops.lsm@demo.bankaceh.local",
+      passwordHash: demoPasswordHash,
+      role: UserRole.KASIE_OPERASIONAL,
+      accountStatus: UserAccountStatus.AKTIF,
+      isActive: true,
+      unitId: kcLsm.id,
+    },
+  });
+
+  await prisma.user.upsert({
+    where: { email: "kakcp.kru@demo.bankaceh.local" },
+    update: {},
+    create: {
+      nip: "DEMO-KKP-KRU",
+      name: "Darwis Munandar (Kepala KCP Krueng Geukueh - Dummy)",
+      email: "kakcp.kru@demo.bankaceh.local",
+      passwordHash: demoPasswordHash,
+      role: UserRole.KEPALA_KCP,
+      accountStatus: UserAccountStatus.AKTIF,
+      isActive: true,
+      unitId: kcpKru.id,
+    },
+  });
+
+  await prisma.user.upsert({
+    where: { email: "staf.kru@demo.bankaceh.local" },
+    update: {},
+    create: {
+      nip: "DEMO-SKP-KRU",
+      name: "Nadia Safira (Staf KCP Krueng Geukueh - Dummy)",
+      email: "staf.kru@demo.bankaceh.local",
+      passwordHash: demoPasswordHash,
+      role: UserRole.STAF_KCP,
+      accountStatus: UserAccountStatus.AKTIF,
+      isActive: true,
+      unitId: kcpKru.id,
+    },
+  });
+
+  // 5. Sample Dummy Assets (26 assets across KP, KC-BNA, KCP-LMN, KC-LSM, KCP-KRU -> spans multiple pages)
+  // Note: BAS-ELK-2026-0001 remains the ONLY ELK-2026 asset so auto-increment tests stay deterministic.
   const sampleAssets = [
     {
       assetCode: "BAS-ELK-2024-0001",
@@ -258,6 +547,7 @@ export async function runDemoSeed(
       unitId: kpTi.id,
       locationId: locServer.id,
       holderName: "Tim Infrastruktur TI (Dummy)",
+      createdById: adminUser.id,
     },
     {
       assetCode: "BAS-ELK-2024-0002",
@@ -276,6 +566,7 @@ export async function runDemoSeed(
       unitId: kpTi.id,
       locationId: locTiWork.id,
       holderName: "Rizal Fahmi (Dummy)",
+      createdById: adminUser.id,
     },
     {
       assetCode: "BAS-ELK-2025-0001",
@@ -294,6 +585,7 @@ export async function runDemoSeed(
       unitId: kcBna.id,
       locationId: locTeller.id,
       holderName: "Unit Teller Cabang Banda Aceh (Dummy)",
+      createdById: adminUser.id,
     },
     {
       assetCode: "BAS-ELK-2025-0002",
@@ -312,6 +604,7 @@ export async function runDemoSeed(
       unitId: kcBna.id,
       locationId: locTeller.id,
       holderName: "Cut Nadia Putri (Dummy)",
+      createdById: adminUser.id,
     },
     {
       assetCode: "BAS-ELK-2026-0001",
@@ -330,6 +623,7 @@ export async function runDemoSeed(
       unitId: kpTi.id,
       locationId: locServer.id,
       holderName: "Tim Infrastruktur TI (Dummy)",
+      createdById: adminUser.id,
     },
     {
       assetCode: "BAS-KND-2023-0001",
@@ -348,6 +642,7 @@ export async function runDemoSeed(
       unitId: kpUmum.id,
       locationId: locParkir.id,
       holderName: "Bagian Umum Kantor Pusat (Dummy)",
+      createdById: adminUser.id,
     },
     {
       assetCode: "BAS-KND-2024-0001",
@@ -366,6 +661,7 @@ export async function runDemoSeed(
       unitId: kcBna.id,
       locationId: locTeller.id,
       holderName: "Tim Kas Keliling Banda Aceh (Dummy)",
+      createdById: adminUser.id,
     },
     {
       assetCode: "BAS-FRN-2023-0001",
@@ -384,6 +680,7 @@ export async function runDemoSeed(
       unitId: kcBna.id,
       locationId: locTeller.id,
       holderName: "Supervisor Kas Cabang (Dummy)",
+      createdById: adminUser.id,
     },
     {
       assetCode: "BAS-FRN-2024-0001",
@@ -402,6 +699,7 @@ export async function runDemoSeed(
       unitId: kcBna.id,
       locationId: locKcPimp.id,
       holderName: "Sekretariat Cabang Banda Aceh (Dummy)",
+      createdById: adminUser.id,
     },
     {
       assetCode: "BAS-FRN-2025-0001",
@@ -420,6 +718,7 @@ export async function runDemoSeed(
       unitId: kpUmum.id,
       locationId: locUmum.id,
       holderName: "Arsip Bagian Umum (Dummy)",
+      createdById: adminUser.id,
     },
     {
       assetCode: "BAS-GDG-2021-0001",
@@ -438,6 +737,7 @@ export async function runDemoSeed(
       unitId: kcBna.id,
       locationId: locKcPimp.id,
       holderName: "Manajemen Cabang Banda Aceh (Dummy)",
+      createdById: adminUser.id,
     },
     {
       assetCode: "BAS-ELK-2022-0001",
@@ -456,14 +756,290 @@ export async function runDemoSeed(
       unitId: kcBna.id,
       locationId: locTeller.id,
       holderName: "Unit Teller Cabang Banda Aceh (Dummy)",
+      createdById: adminUser.id,
+    },
+    // --- Additional V2 assets: KCP-LMN (4 assets) ---
+    {
+      assetCode: "BAS-ELK-2025-0003",
+      name: "Mesin ATM Diebold Nixdorf CS2060",
+      categoryId: catElk.id,
+      brand: "Diebold Nixdorf",
+      model: "CS2060 Lobby",
+      specifications: "4 kaset uang, kamera pin-shield, UPS internal",
+      serialNumber: "DM-ATM-LMN-01",
+      acquisitionDate: new Date("2025-03-14"),
+      acquisitionCost: "165000000.00",
+      usefulLifeYears: 4,
+      residualValue: "15000000.00",
+      condition: AssetCondition.BAIK,
+      status: AssetStatus.AKTIF,
+      unitId: kcpLmn.id,
+      locationId: locLmn.id,
+      holderName: "Layanan KCP Lamnyong (Dummy)",
+      createdById: adminBna.id,
+    },
+    {
+      assetCode: "BAS-ELK-2025-0004",
+      name: "AC Standing Floor Daikin 3 PK",
+      categoryId: catElk.id,
+      brand: "Daikin",
+      model: "FVRN71AXV14",
+      specifications: "Inverter 3 PK untuk area banking hall KCP",
+      serialNumber: "DM-AC-LMN-02",
+      acquisitionDate: new Date("2025-05-10"),
+      acquisitionCost: "24500000.00",
+      usefulLifeYears: 4,
+      residualValue: "1500000.00",
+      condition: AssetCondition.RUSAK_RINGAN,
+      status: AssetStatus.AKTIF,
+      unitId: kcpLmn.id,
+      locationId: locLmn.id,
+      holderName: "Rina Maulida (Dummy)",
+      createdById: adminBna.id,
+    },
+    {
+      assetCode: "BAS-ELK-2024-0003",
+      name: "PC Workstation CS Dell OptiPlex 7010",
+      categoryId: catElk.id,
+      brand: "Dell",
+      model: "OptiPlex 7010 SFF",
+      specifications: "Intel Core i5-13500, 16GB RAM, 512GB NVMe, Monitor 24 inci",
+      serialNumber: "DM-PC-LMN-03",
+      acquisitionDate: new Date("2024-06-18"),
+      acquisitionCost: "14800000.00",
+      usefulLifeYears: 4,
+      residualValue: "1000000.00",
+      condition: AssetCondition.BAIK,
+      status: AssetStatus.AKTIF,
+      unitId: kcpLmn.id,
+      locationId: locLmn.id,
+      holderName: "Customer Service KCP Lamnyong (Dummy)",
+      createdById: adminBna.id,
+    },
+    {
+      assetCode: "BAS-FRN-2024-0002",
+      name: "Meja Counter Teller Syariah 2 Loket",
+      categoryId: catFrn.id,
+      brand: "Custom Interior Bank",
+      model: "Counter Syariah 2-Bay",
+      specifications: "HPL motif kayu + kaca pembatas tempered 10mm",
+      serialNumber: "DM-FRN-LMN-01",
+      acquisitionDate: new Date("2024-02-20"),
+      acquisitionCost: "28500000.00",
+      usefulLifeYears: 5,
+      residualValue: "0.00",
+      condition: AssetCondition.BAIK,
+      status: AssetStatus.AKTIF,
+      unitId: kcpLmn.id,
+      locationId: locLmn.id,
+      holderName: "KCP Lamnyong (Dummy)",
+      createdById: adminBna.id,
+    },
+    // --- Additional V2 assets: KC-LSM (5 assets) ---
+    {
+      assetCode: "BAS-ELK-2025-0005",
+      name: "Server Cabang HPE ProLiant ML350 Gen11",
+      categoryId: catElk.id,
+      brand: "HPE",
+      model: "ProLiant ML350 Gen11",
+      specifications: "Intel Xeon Silver 4410Y, 64GB RAM, 4x 1.2TB SAS RAID-5",
+      serialNumber: "DM-SRV-LSM-01",
+      acquisitionDate: new Date("2025-01-20"),
+      acquisitionCost: "98000000.00",
+      usefulLifeYears: 4,
+      residualValue: "8000000.00",
+      condition: AssetCondition.BAIK,
+      status: AssetStatus.AKTIF,
+      unitId: kcLsm.id,
+      locationId: locLsmBo.id,
+      holderName: "TI Cabang Lhokseumawe (Dummy)",
+      createdById: adminLsm.id,
+    },
+    {
+      assetCode: "BAS-ELK-2025-0006",
+      name: "Mesin Hitung Uang Laurel J-797",
+      categoryId: catElk.id,
+      brand: "Laurel",
+      model: "J-797 Heavy Duty",
+      specifications: "Deteksi uang palsu UV/IR/MG, hopper 500 lembar",
+      serialNumber: "DM-MHU-LSM-02",
+      acquisitionDate: new Date("2025-03-08"),
+      acquisitionCost: "29500000.00",
+      usefulLifeYears: 4,
+      residualValue: "2000000.00",
+      condition: AssetCondition.RUSAK_RINGAN,
+      status: AssetStatus.AKTIF,
+      unitId: kcLsm.id,
+      locationId: locLsmTeller.id,
+      holderName: "Unit Teller KC Lhokseumawe (Dummy)",
+      createdById: adminLsm.id,
+    },
+    {
+      assetCode: "BAS-KND-2025-0001",
+      name: "Mobil Operasional Toyota Avanza Veloz",
+      categoryId: catKnd.id,
+      brand: "Toyota",
+      model: "Veloz 1.5 Q CVT",
+      specifications: "1.5L Bensin CVT, Silver Metallic, layanan pemasaran cabang",
+      serialNumber: "BL-9105-DM",
+      acquisitionDate: new Date("2025-02-12"),
+      acquisitionCost: "325000000.00",
+      usefulLifeYears: 8,
+      residualValue: "50000000.00",
+      condition: AssetCondition.BAIK,
+      status: AssetStatus.AKTIF,
+      unitId: kcLsm.id,
+      locationId: locLsmBo.id,
+      holderName: "Bagian Umum KC Lhokseumawe (Dummy)",
+      createdById: adminLsm.id,
+    },
+    {
+      assetCode: "BAS-FRN-2025-0002",
+      name: "Brankas Utama Ichiban HSC-804",
+      categoryId: catFrn.id,
+      brand: "Ichiban",
+      model: "HSC-804 Fireproof",
+      specifications: "Tahan api 2 jam, berat 480 kg, kunci kombinasi ganda",
+      serialNumber: "DM-BRK-LSM-01",
+      acquisitionDate: new Date("2025-01-10"),
+      acquisitionCost: "52000000.00",
+      usefulLifeYears: 5,
+      residualValue: "5000000.00",
+      condition: AssetCondition.BAIK,
+      status: AssetStatus.AKTIF,
+      unitId: kcLsm.id,
+      locationId: locLsmTeller.id,
+      holderName: "Supervisor Kas KC Lhokseumawe (Dummy)",
+      createdById: adminLsm.id,
+    },
+    {
+      assetCode: "BAS-GDG-2022-0001",
+      name: "Gedung Layanan KC Lhokseumawe (Renovasi)",
+      categoryId: catGdg.id,
+      brand: "Konstruksi Sipil",
+      model: "Gedung 3 Lantai",
+      specifications: "Luas bangunan 540 m2, area banking hall & ruang kas",
+      serialNumber: "DM-GDG-LSM-01",
+      acquisitionDate: new Date("2022-05-01"),
+      acquisitionCost: "1850000000.00",
+      usefulLifeYears: 20,
+      residualValue: "150000000.00",
+      condition: AssetCondition.BAIK,
+      status: AssetStatus.AKTIF,
+      unitId: kcLsm.id,
+      locationId: locLsmBo.id,
+      holderName: "Manajemen KC Lhokseumawe (Dummy)",
+      createdById: adminLsm.id,
+    },
+    // --- Additional V2 assets: KCP-KRU (3 assets) ---
+    {
+      assetCode: "BAS-ELK-2025-0007",
+      name: "Mesin Antrean Digital KCP Krueng Geukueh",
+      categoryId: catElk.id,
+      brand: "Q-Matic",
+      model: "Touch Kiosk 21",
+      specifications: "Layar sentuh 21 inci, printer thermal 80mm, display LED",
+      serialNumber: "DM-ANT-KRU-01",
+      acquisitionDate: new Date("2025-04-02"),
+      acquisitionCost: "22000000.00",
+      usefulLifeYears: 4,
+      residualValue: "1000000.00",
+      condition: AssetCondition.BAIK,
+      status: AssetStatus.AKTIF,
+      unitId: kcpKru.id,
+      locationId: locKru.id,
+      holderName: "Nadia Safira (Dummy)",
+      createdById: adminLsm.id,
+    },
+    {
+      assetCode: "BAS-ELK-2024-0004",
+      name: "Printer Passbook Epson PLQ-35",
+      categoryId: catElk.id,
+      brand: "Epson",
+      model: "PLQ-35 Dot Matrix",
+      specifications: "24-pin passbook printer khusus buku tabungan & bilyet",
+      serialNumber: "DM-PRN-KRU-02",
+      acquisitionDate: new Date("2024-08-14"),
+      acquisitionCost: "12500000.00",
+      usefulLifeYears: 4,
+      residualValue: "500000.00",
+      condition: AssetCondition.BAIK,
+      status: AssetStatus.AKTIF,
+      unitId: kcpKru.id,
+      locationId: locKru.id,
+      holderName: "Teller KCP Krueng Geukueh (Dummy)",
+      createdById: adminLsm.id,
+    },
+    {
+      assetCode: "BAS-FRN-2024-0003",
+      name: "Set Kursi Tunggu Nasabah Stainless 4 Dudukan",
+      categoryId: catFrn.id,
+      brand: "Chitose",
+      model: "Public Bench 4S",
+      specifications: "Rangka baja chrome, 2 unit set tunggu ruang nasabah",
+      serialNumber: "DM-FRN-KRU-01",
+      acquisitionDate: new Date("2024-07-05"),
+      acquisitionCost: "14000000.00",
+      usefulLifeYears: 5,
+      residualValue: "0.00",
+      condition: AssetCondition.BAIK,
+      status: AssetStatus.AKTIF,
+      unitId: kcpKru.id,
+      locationId: locKru.id,
+      holderName: "KCP Krueng Geukueh (Dummy)",
+      createdById: adminLsm.id,
+    },
+    // --- Additional HQ assets (2 assets) ---
+    {
+      assetCode: "BAS-ELK-2024-0005",
+      name: "Scanner Dokumen High-Speed Fujitsu fi-8170",
+      categoryId: catElk.id,
+      brand: "Fujitsu",
+      model: "fi-8170 Duplex",
+      specifications: "70 ppm duplex ADF 100 lembar untuk digitalisasi arsip audit",
+      serialNumber: "DM-SCN-OPS-01",
+      acquisitionDate: new Date("2024-11-11"),
+      acquisitionCost: "18900000.00",
+      usefulLifeYears: 4,
+      residualValue: "1000000.00",
+      condition: AssetCondition.BAIK,
+      status: AssetStatus.AKTIF,
+      unitId: kpOps.id,
+      locationId: locOps.id,
+      holderName: "Tim Audit Internal Pusat (Dummy)",
+      createdById: adminUser.id,
+    },
+    {
+      assetCode: "BAS-FRN-2026-0001",
+      name: "Rak Mobile File Arsip 6 Lemari",
+      categoryId: catFrn.id,
+      brand: "Alba",
+      model: "MF-6-22 Mechanical",
+      specifications: "Sistem rel mekanik kapasitas arsip dokumen kredit & umum",
+      serialNumber: "DM-FRN-KP-02",
+      acquisitionDate: new Date("2026-01-18"),
+      acquisitionCost: "44000000.00",
+      usefulLifeYears: 5,
+      residualValue: "2000000.00",
+      condition: AssetCondition.BAIK,
+      status: AssetStatus.AKTIF,
+      unitId: kpUmum.id,
+      locationId: locUmum.id,
+      holderName: "Arsip Bagian Umum Pusat (Dummy)",
+      createdById: adminUser.id,
     },
   ];
 
   const createdAssets: Record<string, string> = {};
   const samplePhotoSpecs: Record<string, { label: string; category: string }> = {
     "BAS-ELK-2024-0002": { label: "Laptop Kerja ThinkPad T14", category: "ELK" },
+    "BAS-ELK-2025-0001": { label: "Mesin Hitung Uang Glory", category: "MKR" },
     "BAS-KND-2024-0001": { label: "Mobil Kas Keliling L300", category: "KND" },
     "BAS-FRN-2023-0001": { label: "Brankas Tahan Api Chubbsafes", category: "PRB" },
+    "BAS-ELK-2025-0003": { label: "Mesin ATM KCP Lamnyong", category: "MKR" },
+    "BAS-ELK-2025-0005": { label: "Server Cabang KC Lhokseumawe", category: "ELK" },
+    "BAS-KND-2025-0001": { label: "Mobil Operasional KC LSM", category: "KND" },
+    "BAS-ELK-2025-0007": { label: "Mesin Antrean KCP Krueng", category: "ELK" },
   };
 
   for (const item of sampleAssets) {
@@ -473,7 +1049,6 @@ export async function runDemoSeed(
       create: {
         ...item,
         qrToken: makeQrToken(),
-        createdById: adminUser.id,
         notes: "Data contoh (dummy) untuk demonstrasi dan pengujian sistem.",
       },
     });
@@ -503,10 +1078,13 @@ export async function runDemoSeed(
     }
   }
 
-  // 6. Sample pending request & scheduled maintenance & damage report (idempotent)
+  // 6. Sample pending requests, scheduled maintenance & damage reports (idempotent)
   const printerAssetId = createdAssets["BAS-ELK-2025-0002"];
   const oldPcAssetId = createdAssets["BAS-ELK-2022-0001"];
   const serverAssetId = createdAssets["BAS-ELK-2024-0001"];
+  const kcpAcAssetId = createdAssets["BAS-ELK-2025-0004"];
+  const lsmMhuAssetId = createdAssets["BAS-ELK-2025-0006"];
+  const lsmServerAssetId = createdAssets["BAS-ELK-2025-0005"];
 
   if (oldPcAssetId) {
     await prisma.assetRequest.upsert({
@@ -515,11 +1093,50 @@ export async function runDemoSeed(
       create: {
         requestNumber: "REQ-HPS-2026-0001",
         type: RequestType.PENGHAPUSAN,
+        approvalFlow: ApprovalFlow.SINGLE_STAGE,
         assetId: oldPcAssetId,
         status: RequestStatus.MENUNGGU_PERSETUJUAN,
         requestedById: stafUser.id,
         reason: "Motherboard rusak berat dan masa manfaat ekonomis sudah habis (data dummy).",
         reportedCondition: AssetCondition.RUSAK_BERAT,
+      },
+    });
+  }
+
+  // Sample 2-stage KCP request waiting at Stage 2 (KASIE_UMUM KC-BNA)
+  if (kcpAcAssetId) {
+    await prisma.assetRequest.upsert({
+      where: { requestNumber: "REQ-PML-2026-0001" },
+      update: {},
+      create: {
+        requestNumber: "REQ-PML-2026-0001",
+        type: RequestType.PEMELIHARAAN,
+        approvalFlow: ApprovalFlow.TWO_STAGE_KCP,
+        assetId: kcpAcAssetId,
+        status: RequestStatus.MENUNGGU_PERSETUJUAN_TAHAP_2,
+        requestedById: stafLmn.id,
+        reason: "Servis berkala & isi ulang freon AC area layanan KCP Lamnyong (data dummy).",
+        stage1ReviewedById: kakcpLmn.id,
+        stage1ReviewedAt: new Date("2026-12-11T09:30:00.000Z"),
+        stage1ReviewNotes: "Disetujui tahap 1 KCP; mohon persetujuan Kasie Umum Cabang.",
+      },
+    });
+  }
+
+  // Sample KC-LSM request for Branch 2
+  if (lsmMhuAssetId) {
+    await prisma.assetRequest.upsert({
+      where: { requestNumber: "REQ-PRB-2026-0001" },
+      update: {},
+      create: {
+        requestNumber: "REQ-PRB-2026-0001",
+        type: RequestType.PERBAIKAN,
+        approvalFlow: ApprovalFlow.SINGLE_STAGE,
+        assetId: lsmMhuAssetId,
+        status: RequestStatus.MENUNGGU_PERSETUJUAN,
+        requestedById: adminLsm.id,
+        reason: "Kalibrasi sensor UV/MG mesin hitung uang teller KC Lhokseumawe (data dummy).",
+        reportedCondition: AssetCondition.RUSAK_RINGAN,
       },
     });
   }
@@ -542,6 +1159,24 @@ export async function runDemoSeed(
     });
   }
 
+  const existingLsmScheduled = await prisma.maintenanceRecord.findFirst({
+    where: { assetId: lsmServerAssetId, type: MaintenanceType.TERJADWAL },
+  });
+  if (!existingLsmScheduled && lsmServerAssetId) {
+    await prisma.maintenanceRecord.create({
+      data: {
+        assetId: lsmServerAssetId,
+        type: MaintenanceType.TERJADWAL,
+        status: MaintenanceStatus.DIJADWALKAN,
+        scheduledDate: new Date("2026-12-29"),
+        vendorName: "PT Solusi Infrastruktur Aceh (Dummy)",
+        description: "Pembersihan rutin server cabang & pengecekan baterai UPS KC Lhokseumawe",
+        cost: "1750000.00",
+        handledById: adminLsm.id,
+      },
+    });
+  }
+
   const existingDamage = await prisma.damageReport.findFirst({
     where: { assetId: printerAssetId },
   });
@@ -557,7 +1192,7 @@ export async function runDemoSeed(
     });
   }
 
-  // 7. Idempotent initial audit log marker — NEVER duplicates on re-run
+  // 7. Idempotent initial audit log markers (HQ + per-branch scope) — NEVER duplicates on re-run
   const existingSeedAudit = await prisma.auditLog.findFirst({
     where: { entityType: "SEED", entityId: "INITIAL_DEMO_SEED" },
   });
@@ -571,9 +1206,47 @@ export async function runDemoSeed(
         entityId: "INITIAL_DEMO_SEED",
         summary: "Inisialisasi data contoh (dummy) SIM Aset PT Bank Aceh Syariah",
         notes: "Bukan data asli bank — khusus pengembangan dan pengujian.",
-        metadata: { assetCount: sampleAssets.length },
+        metadata: { assetCount: sampleAssets.length, unitCount: 8 },
         scopeUnitId: kp.id,
         scopeBranchId: kp.id,
+      },
+    });
+  }
+
+  const existingBnaAudit = await prisma.auditLog.findFirst({
+    where: { entityType: "SEED", entityId: "SEED_BRANCH_KC_BNA" },
+  });
+  if (!existingBnaAudit) {
+    await prisma.auditLog.create({
+      data: {
+        actorId: adminBna.id,
+        actorLabel: `${adminBna.name} (${adminBna.nip})`,
+        action: "BRANCH_SEED_INITIALIZED",
+        entityType: "SEED",
+        entityId: "SEED_BRANCH_KC_BNA",
+        summary: "Inisialisasi data inventaris dummy Cabang Banda Aceh & KCP Lamnyong",
+        metadata: { branchCode: "KC-BNA", kcpCode: "KCP-LMN" },
+        scopeUnitId: kcBna.id,
+        scopeBranchId: kcBna.id,
+      },
+    });
+  }
+
+  const existingLsmAudit = await prisma.auditLog.findFirst({
+    where: { entityType: "SEED", entityId: "SEED_BRANCH_KC_LSM" },
+  });
+  if (!existingLsmAudit) {
+    await prisma.auditLog.create({
+      data: {
+        actorId: adminLsm.id,
+        actorLabel: `${adminLsm.name} (${adminLsm.nip})`,
+        action: "BRANCH_SEED_INITIALIZED",
+        entityType: "SEED",
+        entityId: "SEED_BRANCH_KC_LSM",
+        summary: "Inisialisasi data inventaris dummy Cabang Lhokseumawe & KCP Krueng Geukueh",
+        metadata: { branchCode: "KC-LSM", kcpCode: "KCP-KRU" },
+        scopeUnitId: kcLsm.id,
+        scopeBranchId: kcLsm.id,
       },
     });
   }

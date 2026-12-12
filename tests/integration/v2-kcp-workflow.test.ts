@@ -94,18 +94,14 @@ describe("Task 14 — 2-Stage KCP Approval, Kasie Umum/Operasional Branch & HQ W
     assetHpId = kpAsset.id;
     assetKcId = kcAsset.id;
 
-    // Create KCP Lamnyong under KC-BNA and Branch B (KC-LSM)
+    // Use seeded KCP Lamnyong under KC-BNA and Branch B (KC-LSM)
     const [kcpLmn, kcLsm] = await Promise.all([
-      prisma.unit.create({
-        data: { code: "KCP-LMN", name: "KCP Lamnyong", type: UnitType.KCP, parentUnitId: kcBna.id },
-      }),
-      prisma.unit.create({
-        data: { code: "KC-LSM", name: "KC Lhokseumawe", type: UnitType.KANTOR_CABANG },
-      }),
+      prisma.unit.findUniqueOrThrow({ where: { code: "KCP-LMN" } }),
+      prisma.unit.findUniqueOrThrow({ where: { code: "KC-LSM" } }),
     ]);
     kcpLmnId = kcpLmn.id;
-    const locLmn = await prisma.location.create({
-      data: { unitId: kcpLmn.id, code: "LMN-01", name: "Ruang Layanan KCP Lamnyong" },
+    const locLmn = await prisma.location.findFirstOrThrow({
+      where: { unitId: kcpLmn.id },
     });
     locLmnId = locLmn.id;
 
@@ -120,33 +116,15 @@ describe("Task 14 — 2-Stage KCP Approval, Kasie Umum/Operasional Branch & HQ W
       skcpLmn,
       kuLsm,
     ] = await Promise.all([
-      prisma.user.create({
-        data: { nip: "T14-KU-HQ", name: "Kasie Umum Pusat", email: "ku.hq@demo.bankaceh.local", passwordHash: pwHash, role: UserRole.KASIE_UMUM, unitId: kpUmum.id },
-      }),
-      prisma.user.create({
-        data: { nip: "T14-KO-HQ", name: "Kasie Ops Pusat", email: "ko.hq@demo.bankaceh.local", passwordHash: pwHash, role: UserRole.KASIE_OPERASIONAL, unitId: kpUmum.id },
-      }),
-      prisma.user.create({
-        data: { nip: "T14-AC-BNA", name: "Admin Cabang BNA", email: "ac.bna@demo.bankaceh.local", passwordHash: pwHash, role: UserRole.ADMIN_CABANG, unitId: kcBna.id },
-      }),
-      prisma.user.create({
-        data: { nip: "T14-KPC-BNA", name: "Kepala Cabang BNA", email: "kpc.bna@demo.bankaceh.local", passwordHash: pwHash, role: UserRole.KEPALA_CABANG, unitId: kcBna.id },
-      }),
-      prisma.user.create({
-        data: { nip: "T14-KU-BNA", name: "Kasie Umum BNA", email: "ku.bna@demo.bankaceh.local", passwordHash: pwHash, role: UserRole.KASIE_UMUM, unitId: kcBna.id },
-      }),
-      prisma.user.create({
-        data: { nip: "T14-KO-BNA", name: "Kasie Ops BNA", email: "ko.bna@demo.bankaceh.local", passwordHash: pwHash, role: UserRole.KASIE_OPERASIONAL, unitId: kcBna.id },
-      }),
-      prisma.user.create({
-        data: { nip: "T14-KKCP-OLD", name: "Kepala KCP Lamnyong Lama", email: "kkcp.old@demo.bankaceh.local", passwordHash: pwHash, role: UserRole.KEPALA_KCP, unitId: kcpLmn.id },
-      }),
-      prisma.user.create({
-        data: { nip: "T14-SKCP-LMN", name: "Rina Staf KCP Lamnyong", email: "skcp.lmn@demo.bankaceh.local", passwordHash: pwHash, role: UserRole.STAF_KCP, unitId: kcpLmn.id },
-      }),
-      prisma.user.create({
-        data: { nip: "T14-KU-LSM", name: "Kasie Umum LSM", email: "ku.lsm@demo.bankaceh.local", passwordHash: pwHash, role: UserRole.KASIE_UMUM, unitId: kcLsm.id },
-      }),
+      prisma.user.findUniqueOrThrow({ where: { email: "kasie.umum.kp@demo.bankaceh.local" } }),
+      prisma.user.findUniqueOrThrow({ where: { email: "kasie.ops.kp@demo.bankaceh.local" } }),
+      prisma.user.findUniqueOrThrow({ where: { email: "admin.bna@demo.bankaceh.local" } }),
+      prisma.user.findUniqueOrThrow({ where: { email: "kacab.bna@demo.bankaceh.local" } }),
+      prisma.user.findUniqueOrThrow({ where: { email: "kasie.umum.bna@demo.bankaceh.local" } }),
+      prisma.user.findUniqueOrThrow({ where: { email: "kasie.ops.bna@demo.bankaceh.local" } }),
+      prisma.user.findUniqueOrThrow({ where: { email: "kakcp.lmn@demo.bankaceh.local" } }),
+      prisma.user.findUniqueOrThrow({ where: { email: "staf.lmn@demo.bankaceh.local" } }),
+      prisma.user.findUniqueOrThrow({ where: { email: "kasie.umum.lsm@demo.bankaceh.local" } }),
     ]);
 
     const [aKcp1, aKcp2] = await Promise.all([
@@ -330,7 +308,7 @@ describe("Task 14 — 2-Stage KCP Approval, Kasie Umum/Operasional Branch & HQ W
     expect(queued).toBeDefined();
     expect(queued?.asset.unit.code).toBe("KCP-LMN");
     expect(queued?.asset.unit.type).toBe("KCP");
-    expect(queued?.requestedBy.name).toBe("Rina Staf KCP Lamnyong");
+    expect(queued?.requestedBy.name).toContain("Rina Maulida");
     expect(queued?.stage1ReviewedBy?.name).toBe("Bustami Kepala KCP Baru");
     expect(queued?.stage1ReviewNotes).toContain("Kepala KCP pengganti");
     expect(queued?.stage1ReviewedAt).not.toBeNull();

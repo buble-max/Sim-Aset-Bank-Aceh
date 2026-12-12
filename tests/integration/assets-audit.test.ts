@@ -228,7 +228,7 @@ describe("Task 6 — Asset Management, QR Tokens & Audited Edit (asset_bank_test
     expect(listRes.status).toBe(200);
     const listJson = (await listRes.json()) as { assets: Array<{ unit: { code: string } }> };
     expect(listJson.assets.length).toBeGreaterThan(0);
-    expect(listJson.assets.every((a) => a.unit.code === "KC-BNA")).toBe(true);
+    expect(listJson.assets.every((a) => ["KC-BNA", "KCP-LMN"].includes(a.unit.code))).toBe(true);
 
     const ownDetail = await getAssetById(
       buildTestRequest(`/api/assets/${kcAssetId}`, { cookieToken: stafToken }),
