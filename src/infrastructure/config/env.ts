@@ -27,6 +27,12 @@ const envSchema = z
     TEST_DATABASE_URL: z.string().optional(),
     TEST_MIGRATION_DATABASE_URL: z.string().optional(),
     ALLOW_DEMO_SEED: booleanStringSchema,
+    UPLOAD_DIR: z
+      .string()
+      .trim()
+      .min(1)
+      .default("./storage/asset-photos")
+      .transform((dir) => dir.replace(/[\\/]+$/, "") || "./storage/asset-photos"),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === "production" && !data.APP_URL.startsWith("https://")) {

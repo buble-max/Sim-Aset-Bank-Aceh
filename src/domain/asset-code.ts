@@ -1,8 +1,9 @@
-export type DomainRequestType = "MUTASI" | "PERBAIKAN" | "PENGHAPUSAN";
+export type DomainRequestType = "MUTASI" | "PERBAIKAN" | "PEMELIHARAAN" | "PENGHAPUSAN";
 
 const REQUEST_TYPE_PREFIX: Record<DomainRequestType, string> = {
   MUTASI: "MUT",
   PERBAIKAN: "PRB",
+  PEMELIHARAAN: "PML",
   PENGHAPUSAN: "HPS",
 };
 

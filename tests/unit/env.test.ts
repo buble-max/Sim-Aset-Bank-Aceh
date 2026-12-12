@@ -16,6 +16,15 @@ describe("parseEnv", () => {
     expect(env.APP_URL).toBe("http://localhost:3000");
     expect(env.TRUST_PROXY).toBe(false);
     expect(env.ALLOW_DEMO_SEED).toBe(false);
+    expect(env.UPLOAD_DIR).toBe("./storage/asset-photos");
+  });
+
+  test("accepts custom UPLOAD_DIR path", () => {
+    const env = parseEnv({
+      ...VALID_DEV_ENV,
+      UPLOAD_DIR: "/var/lib/sim-aset/photos/",
+    });
+    expect(env.UPLOAD_DIR).toBe("/var/lib/sim-aset/photos");
   });
 
   test("rejects missing DATABASE_URL", () => {

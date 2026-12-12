@@ -17,7 +17,7 @@ export interface AuthenticatedUser {
   unitId: string;
   unitCode: string;
   unitName: string;
-  unitType: "KANTOR_PUSAT" | "KANTOR_CABANG" | "DIVISI";
+  unitType: "KANTOR_PUSAT" | "KANTOR_CABANG" | "DIVISI" | "KCP";
 }
 
 export interface CreateSessionMeta {
@@ -82,7 +82,7 @@ export async function resolveSessionUser(
   if (!session) return null;
   if (session.revokedAt !== null) return null;
   if (session.expiresAt.getTime() <= Date.now()) return null;
-  if (!session.user.isActive) return null;
+  if (!session.user.isActive || session.user.accountStatus !== "AKTIF") return null;
 
   return {
     id: session.user.id,

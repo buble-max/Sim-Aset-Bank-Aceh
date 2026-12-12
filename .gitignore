@@ -17,6 +17,7 @@
 /coverage
 /playwright-report
 /test-results
+/storage
 *.log
 npm-debug.log*
 

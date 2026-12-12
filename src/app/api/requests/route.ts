@@ -148,7 +148,9 @@ export async function POST(request: Request) {
       ? `REQ-MUT-${year}-`
       : data.type === RequestType.PERBAIKAN
         ? `REQ-PRB-${year}-`
-        : `REQ-HPS-${year}-`;
+        : data.type === RequestType.PEMELIHARAAN
+          ? `REQ-PML-${year}-`
+          : `REQ-HPS-${year}-`;
   const ip = getClientIp(request.headers, getEnv().TRUST_PROXY);
 
   const created = await prisma.$transaction(async (tx) => {

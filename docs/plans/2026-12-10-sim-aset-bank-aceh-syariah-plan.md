@@ -452,19 +452,19 @@
   - Kolom aditif: `users.account_status`, `users.created_by_id`, `users.activated_by_id`, `users.activated_at`; `assets.photo_storage_key`, `photo_mime_type`, `photo_updated_at`; `asset_requests.approval_flow`, `stage1_reviewed_by_id`, `stage1_reviewed_at`, `stage1_review_notes`; `damage_reports.stage1_reviewed_by_id`, `stage1_reviewed_at`, `stage1_review_notes`; `audit_logs.scope_unit_id`, `scope_branch_id`.
   - 4 partial unique indexes di `users` (`WHERE role = '...' AND account_status = 'AKTIF' AND is_active = true` — memungkinkan `MENUNGGU_AKTIVASI` berdampingan dengan pejabat lama yang masih `AKTIF`), constraint `chk_users_activator_not_creator` (`activated_by_id IS NULL OR created_by_id IS NULL OR activated_by_id <> created_by_id`), dan 3 CHECK constraints tambahan di `asset_requests` (`stage1_reviewed_by_id <> requested_by_id`, `reviewed_by_id <> stage1_reviewed_by_id`, `executed_by_id <> stage1_reviewed_by_id`).
 
-- [ ] **Step 1: Tulis tes integrasi gagal `tests/integration/v2-db-constraints.test.ts` (target `asset_bank_test`)**
+- [x] **Step 1: Tulis tes integrasi gagal `tests/integration/v2-db-constraints.test.ts` (target `asset_bank_test`)**
   Uji: (1) partial unique index menolak pembuatan 2 akun aktif (`account_status = 'AKTIF' AND is_active = true`) untuk `ADMIN_CABANG`, `KEPALA_CABANG`, `KEPALA_KCP`, atau `STAF_KCP` pada unit yang sama, namun **mengizinkan** akun baru `MENUNGGU_AKTIVASI` berdampingan dengan pejabat lama yang masih `AKTIF` (pergantian tanpa kekosongan); (2) constraint `chk_users_activator_not_creator` menolak `activated_by_id = created_by_id`; (3) constraint `stage1_reviewed_by_id <> requested_by_id`, `reviewed_by_id <> stage1_reviewed_by_id`, dan `executed_by_id <> stage1_reviewed_by_id` menolak pelanggaran di level DB; (4) trigger `audit_logs` (`UPDATE`/`DELETE`/`TRUNCATE`) dan hak terbatas `asset_bank_app` tetap aktif penuh setelah penambahan kolom `scope_unit_id` & `scope_branch_id`.
 
-- [ ] **Step 2: Jalankan tes untuk verifikasi gagal (Red)**
+- [x] **Step 2: Jalankan tes untuk verifikasi gagal (Red)**
   Run: `bun test tests/integration/v2-db-constraints.test.ts` → Expected: FAIL.
 
-- [ ] **Step 3: Perbarui `prisma/schema.prisma`, buat migrasi aditif baru, jalankan pada `asset_bank_test` terlebih dulu**
+- [x] **Step 3: Perbarui `prisma/schema.prisma`, buat migrasi aditif baru, jalankan pada `asset_bank_test` terlebih dulu**
   Jangan mengubah file migrasi yang sudah diterapkan sebelumnya. Pastikan `UPLOAD_DIR` terdokumentasi di `.env.example` dan divalidasi di `env.ts`.
 
-- [ ] **Step 4: Jalankan tes pada `asset_bank_test` (Green), lalu backup `asset_bank` (`pg_dump`), terapkan migrasi + `db:setup-roles` pada `asset_bank`, dan verifikasi role `asset_bank_app`**
+- [x] **Step 4: Jalankan tes pada `asset_bank_test` (Green), lalu backup `asset_bank` (`pg_dump`), terapkan migrasi + `db:setup-roles` pada `asset_bank`, dan verifikasi role `asset_bank_app`**
   Run: `bun test tests/integration/v2-db-constraints.test.ts` dan `bun test tests/integration/db-guards.test.ts` → Expected: PASS. Buat backup `pg_dump` `asset_bank` sebelum menjalankan `db:migrate` dan `db:setup-roles` pada `asset_bank`.
 
-- [ ] **Step 5: Commit terpisah & Checkpoint Pause (Task 11)**
+- [x] **Step 5: Commit terpisah & Checkpoint Pause (Task 11)**
   Commit `feat(db): add additive v2 schema for KCP, branch roles, 2-stage workflow, audit scope, photo metadata, and partial unique indexes`. **BERHENTI dan laporkan ringkasan Task 11 kepada user sebelum lanjut ke Task 12.**
 
 ---
