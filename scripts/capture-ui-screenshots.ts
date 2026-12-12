@@ -12,14 +12,16 @@ const PORT = process.env.SCREENSHOT_PORT || "3106";
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 
 const VIEWPORTS = [
-  { label: "1366x768", width: 1366, height: 768 },
-  { label: "1920x1080", width: 1920, height: 1080 },
+  { label: "360x640", width: 360, height: 640, includeRoleViews: false },
+  { label: "1366x768", width: 1366, height: 768, includeRoleViews: true },
+  { label: "1920x1080", width: 1920, height: 1080, includeRoleViews: true },
 ] as const;
 
 interface PageMetric {
   viewport: string;
   slug: string;
   route: string;
+  account: string;
   clientWidth: number;
   scrollWidth: number;
   scrollHeight: number;
@@ -49,20 +51,35 @@ function parseOutDir(): string {
   return path.resolve(process.cwd(), "docs/screenshots/baseline");
 }
 
+async function loginAs(
+  page: import("@playwright/test").Page,
+  identifier: string,
+  password = "DemoBank2026!"
+): Promise<void> {
+  await page.goto(`${BASE_URL}/login`, { waitUntil: "networkidle", timeout: 45_000 });
+  await page.fill('input[name="identifier"], #identifier', identifier);
+  await page.fill('input[name="password"], #password', password);
+  await Promise.all([
+    page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 30_000 }),
+    page.click('button[type="submit"]'),
+  ]);
+  await page.waitForLoadState("networkidle");
+}
+
 async function capturePage(
   page: import("@playwright/test").Page,
   url: string,
   outputPath: string,
   viewportLabel: string,
   slug: string,
-  routeLabel: string
+  routeLabel: string,
+  account: string
 ): Promise<PageMetric> {
   const res = await page.goto(url, { waitUntil: "networkidle", timeout: 45_000 });
   if (res && res.status() >= 400) {
     throw new Error(`HTTP ${res.status()} while capturing ${routeLabel} (${viewportLabel})`);
   }
-  // Wait briefly for client fetches, charts, and web fonts to settle
-  await page.waitForTimeout(900);
+  await page.waitForTimeout(850);
 
   const dims = await page.evaluate(() => ({
     clientWidth: document.documentElement.clientWidth,
@@ -78,6 +95,7 @@ async function capturePage(
     viewport: viewportLabel,
     slug,
     route: routeLabel,
+    account,
     clientWidth: dims.clientWidth,
     scrollWidth: dims.scrollWidth,
     scrollHeight: dims.scrollHeight,
@@ -124,7 +142,7 @@ async function main() {
   });
   await prisma.$disconnect();
 
-  // Clear stale production .next artifacts before starting next dev to avoid manifest race on Windows
+  // Clear stale production .next artifacts before starting next dev
   rmSync(path.resolve(process.cwd(), ".next"), { recursive: true, force: true });
 
   console.log(`[shots] Starting Next.js dev server on ${BASE_URL}...`);
@@ -162,7 +180,7 @@ async function main() {
         const vpDir = path.join(tempStageDir, vp.label);
         mkdirSync(vpDir, { recursive: true });
 
-        // 1. Unauthenticated context: /login and public /scan/[qrToken]
+        // 1. Public views (/login & /scan/[qrToken])
         const pubCtx = await browser.newContext({
           viewport: { width: vp.width, height: vp.height },
           deviceScaleFactor: 1,
@@ -176,7 +194,8 @@ async function main() {
             path.join(vpDir, "01-login.webp"),
             vp.label,
             "01-login",
-            "/login"
+            "/login",
+            "public"
           )
         );
         metrics.push(
@@ -186,35 +205,24 @@ async function main() {
             path.join(vpDir, "11-scan-qr-public.webp"),
             vp.label,
             "11-scan-qr-public",
-            "/scan/[qrToken]"
+            "/scan/[qrToken]",
+            "public"
           )
         );
         await pubCtx.close();
 
-        // 2. Authenticated context as ADMIN_ASET (fixed account for reproducible baseline vs after)
-        const authCtx = await browser.newContext({
+        // 2. Main authenticated views as ADMIN_ASET
+        const adminCtx = await browser.newContext({
           viewport: { width: vp.width, height: vp.height },
           deviceScaleFactor: 1,
         });
-        const authPage = await authCtx.newPage();
-
-        await authPage.goto(`${BASE_URL}/login`, { waitUntil: "networkidle" });
-        await authPage.fill('input[name="identifier"], #identifier', "admin@demo.bankaceh.local");
-        await authPage.fill('input[name="password"], #password', "DemoBank2026!");
-        await Promise.all([
-          authPage.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 30_000 }),
-          authPage.click('button[type="submit"]'),
-        ]);
-        await authPage.waitForLoadState("networkidle");
+        const adminPage = await adminCtx.newPage();
+        await loginAs(adminPage, "admin@demo.bankaceh.local");
 
         const authedRoutes: Array<{ slug: string; route: string; label: string }> = [
           { slug: "02-dashboard", route: "/", label: "/" },
           { slug: "03-assets", route: "/assets", label: "/assets" },
-          {
-            slug: "04-asset-detail",
-            route: `/assets/${samplePhotoAsset.id}`,
-            label: "/assets/[id]",
-          },
+          { slug: "04-asset-detail", route: `/assets/${samplePhotoAsset.id}`, label: "/assets/[id]" },
           { slug: "05-requests", route: "/requests", label: "/requests" },
           { slug: "06-maintenance", route: "/maintenance", label: "/maintenance" },
           { slug: "07-reports", route: "/reports", label: "/reports" },
@@ -224,20 +232,73 @@ async function main() {
         ];
 
         for (const item of authedRoutes) {
-          console.log(`[shots] Capturing ${vp.label} ${item.label}...`);
+          console.log(`[shots] Capturing ${vp.label} ${item.label} (ADMIN_ASET)...`);
           metrics.push(
             await capturePage(
-              authPage,
+              adminPage,
               `${BASE_URL}${item.route}`,
               path.join(vpDir, `${item.slug}.webp`),
               vp.label,
               item.slug,
-              item.label
+              item.label,
+              "admin@demo.bankaceh.local"
             )
           );
         }
+        await adminCtx.close();
 
-        await authCtx.close();
+        // 3. Role-specific desktop views (STAF_KCP KCP-LMN, KASIE_UMUM KC-BNA, ADMIN_CABANG KC-BNA)
+        if (vp.includeRoleViews) {
+          const roleSessions: Array<{
+            account: string;
+            routes: Array<{ slug: string; route: string; label: string }>;
+          }> = [
+            {
+              account: "staf.lmn@demo.bankaceh.local",
+              routes: [
+                { slug: "12-requests-staf-kcp", route: "/requests", label: "/requests (STAF_KCP)" },
+                { slug: "13-maintenance-staf-kcp", route: "/maintenance", label: "/maintenance (STAF_KCP)" },
+              ],
+            },
+            {
+              account: "kasie.umum.bna@demo.bankaceh.local",
+              routes: [
+                { slug: "14-requests-kasie-umum", route: "/requests", label: "/requests (KASIE_UMUM)" },
+                { slug: "15-maintenance-kasie-umum", route: "/maintenance", label: "/maintenance (KASIE_UMUM)" },
+              ],
+            },
+            {
+              account: "admin.bna@demo.bankaceh.local",
+              routes: [
+                { slug: "16-assets-admin-cabang", route: "/assets", label: "/assets (ADMIN_CABANG KC-BNA)" },
+              ],
+            },
+          ];
+
+          for (const rs of roleSessions) {
+            const ctx = await browser.newContext({
+              viewport: { width: vp.width, height: vp.height },
+              deviceScaleFactor: 1,
+            });
+            const p = await ctx.newPage();
+            await loginAs(p, rs.account);
+            for (const item of rs.routes) {
+              console.log(`[shots] Capturing ${vp.label} ${item.label}...`);
+              metrics.push(
+                await capturePage(
+                  p,
+                  `${BASE_URL}${item.route}`,
+                  path.join(vpDir, `${item.slug}.webp`),
+                  vp.label,
+                  item.slug,
+                  item.label,
+                  rs.account
+                )
+              );
+            }
+            await ctx.close();
+          }
+        }
       }
     } finally {
       await browser.close();
@@ -248,7 +309,6 @@ async function main() {
       JSON.stringify(
         {
           capturedAt: new Date().toISOString(),
-          account: "admin@demo.bankaceh.local",
           sampleAssetCode: "BAS-ELK-2024-0002",
           metrics,
         },
@@ -257,7 +317,6 @@ async function main() {
       ) + "\n"
     );
 
-    // Copy staged outputs into workspace ONLY after all browser requests finish (avoids Next.js dev Fast Refresh)
     rmSync(outRoot, { recursive: true, force: true });
     mkdirSync(outRoot, { recursive: true });
     cpSync(tempStageDir, outRoot, { recursive: true });
@@ -265,7 +324,11 @@ async function main() {
     const totalKb = Math.round(
       metrics.reduce((acc, m) => acc + m.fileSizeBytes, 0) / 1024
     );
+    const mobileOverflow = metrics
+      .filter((m) => m.viewport === "360x640" && m.hasHorizontalOverflow)
+      .map((m) => `${m.route} (${m.scrollWidth}/${m.clientWidth})`);
     console.log(`[shots] Done! Captured ${metrics.length} screenshots (${totalKb} KB total) in ${outRoot}`);
+    console.log(`[shots] Mobile 360x640 horizontal overflows: ${mobileOverflow.length ? mobileOverflow.join(", ") : "NONE"}`);
   } catch (err) {
     console.error("[shots] Server logs before error:\n", serverLogs.slice(-2000));
     throw err;
