@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { RequestStatus } from "@prisma/client";
 import { z } from "zod";
+import {
+  auditScopeFromUnit,
+  getRequestScope,
+  scopeNotFoundResponse,
+} from "@/application/scope/branch-scope";
+import type { DomainUnitType } from "@/domain/unit-hierarchy";
 import { validateWorkflowTransition, type DomainRequestStatus } from "@/domain/workflow";
 import { getEnv } from "@/infrastructure/config/env";
 import { prisma } from "@/infrastructure/db/prisma";
@@ -37,27 +43,46 @@ export async function POST(
     );
   }
 
-  const existing = await prisma.assetRequest.findUnique({
-    where: { id },
-    include: { asset: { select: { assetCode: true } } },
+  const { filters } = await getRequestScope(prisma, auth.user);
+  const existing = await prisma.assetRequest.findFirst({
+    where: { id, ...filters.assetRequests },
+    include: {
+      asset: {
+        select: {
+          assetCode: true,
+          unit: { select: { id: true, type: true, parentUnitId: true } },
+        },
+      },
+    },
   });
   if (!existing) {
-    return NextResponse.json({ error: "Pengajuan tidak ditemukan." }, { status: 404 });
+    return scopeNotFoundResponse();
   }
 
+  const useV2ApproverCheck = auth.user.role !== "KEPALA_BAGIAN";
   const check = validateWorkflowTransition({
     action: parsed.data.decision,
     actorId: auth.user.id,
     actorRole: auth.user.role,
     requestedById: existing.requestedById,
+    stage1ReviewedById: existing.stage1ReviewedById,
     reviewedById: existing.reviewedById,
     currentStatus: existing.status as DomainRequestStatus,
+    ...(useV2ApproverCheck
+      ? {
+          requestType: existing.type,
+          assetUnitType: existing.asset.unit.type as DomainUnitType,
+        }
+      : {}),
     notes: parsed.data.notes,
   });
 
   if (!check.allowed) {
     const isConflict = existing.status !== RequestStatus.MENUNGGU_PERSETUJUAN;
-    const isForbidden = existing.requestedById === auth.user.id;
+    const isForbidden =
+      existing.requestedById === auth.user.id ||
+      check.reason.includes("berwenang") ||
+      check.reason.includes("disetujui oleh");
     return NextResponse.json(
       { error: check.reason },
       { status: isForbidden ? 403 : isConflict ? 409 : 400 }
@@ -99,7 +124,7 @@ export async function POST(
           entityId: id,
           summary: `Pengajuan ${existing.requestNumber} (${existing.asset.assetCode}) ${
             parsed.data.decision === "APPROVE" ? "disetujui" : "ditolak"
-          } oleh Kepala Bagian`,
+          } oleh ${auth.user.role}`,
           notes: parsed.data.notes?.trim() || null,
           metadata: {
             requestNumber: existing.requestNumber,
@@ -107,6 +132,7 @@ export async function POST(
             after: { status: nextStatus, reviewedById: auth.user.id },
           },
           ipAddress: ip,
+          ...auditScopeFromUnit(existing.asset.unit),
         },
       });
 

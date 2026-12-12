@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
+import { UserAccountStatus } from "@prisma/client";
 import { z } from "zod";
+import { auditScopeFromUnit } from "@/application/scope/branch-scope";
 import { verifyPassword, verifyPasswordDummy } from "@/infrastructure/auth/password";
 import { createSession, getSessionCookieOptions } from "@/infrastructure/auth/session";
 import { getEnv } from "@/infrastructure/config/env";
@@ -81,11 +83,11 @@ export async function POST(request: Request) {
       OR: [{ email: identifierLower }, { nip: identifierRaw }],
     },
     include: {
-      unit: { select: { id: true, code: true, name: true, type: true } },
+      unit: { select: { id: true, code: true, name: true, type: true, parentUnitId: true } },
     },
   });
 
-  if (!user || !user.isActive) {
+  if (!user || !user.isActive || user.accountStatus !== UserAccountStatus.AKTIF) {
     await verifyPasswordDummy(parsed.data.password);
     recordRateLimitHit("login_fail", failKey, LOGIN_WINDOW_MS);
     return NextResponse.json({ error: "Email/NIP atau password salah." }, { status: 401 });
@@ -110,6 +112,7 @@ export async function POST(request: Request) {
     data: { lastLoginAt: new Date() },
   });
 
+  const auditScope = auditScopeFromUnit(user.unit);
   await prisma.auditLog.create({
     data: {
       actorId: user.id,
@@ -119,6 +122,7 @@ export async function POST(request: Request) {
       entityId: user.id,
       summary: `${user.email} (${user.role}) masuk ke sistem`,
       ipAddress: clientIp,
+      ...auditScope,
     },
   });
 

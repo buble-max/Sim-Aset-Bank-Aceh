@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { resolveAuditScope } from "@/application/scope/branch-scope";
 import { getEnv } from "@/infrastructure/config/env";
 import { prisma } from "@/infrastructure/db/prisma";
 import { requireApiAuth } from "@/infrastructure/security/api-guard";
@@ -55,6 +56,7 @@ export async function POST(request: Request) {
   }
 
   const ip = getClientIp(request.headers, getEnv().TRUST_PROXY);
+  const auditScope = await resolveAuditScope(prisma, auth.user.unitId);
   const category = await prisma.$transaction(async (tx) => {
     const created = await tx.assetCategory.create({
       data: {
@@ -80,6 +82,7 @@ export async function POST(request: Request) {
           },
         },
         ipAddress: ip,
+        ...auditScope,
       },
     });
     return created;

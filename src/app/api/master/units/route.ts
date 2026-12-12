@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { UnitType } from "@prisma/client";
 import { z } from "zod";
+import { auditScopeFromUnit } from "@/application/scope/branch-scope";
+import { validateUnitHierarchy, type DomainUnitType } from "@/domain/unit-hierarchy";
 import { getEnv } from "@/infrastructure/config/env";
 import { prisma } from "@/infrastructure/db/prisma";
 import { requireApiAuth } from "@/infrastructure/security/api-guard";
@@ -55,14 +57,21 @@ export async function POST(request: Request) {
 
   const { code, name, type, parentUnitId, address } = parsed.data;
 
+  let parentType: DomainUnitType | null = null;
   if (parentUnitId) {
     const parent = await prisma.unit.findUnique({ where: { id: parentUnitId } });
-    if (!parent || parent.type === UnitType.DIVISI) {
-      return NextResponse.json(
-        { error: "Unit induk harus berupa Kantor Pusat atau Kantor Cabang (maksimal 1 tingkat hierarki)." },
-        { status: 400 }
-      );
+    if (!parent) {
+      return NextResponse.json({ error: "Unit induk tidak ditemukan." }, { status: 404 });
     }
+    parentType = parent.type as DomainUnitType;
+  }
+
+  const hierarchy = validateUnitHierarchy({
+    type: type as DomainUnitType,
+    parentUnitType: parentType,
+  });
+  if (!hierarchy.valid) {
+    return NextResponse.json({ error: hierarchy.reason }, { status: 400 });
   }
 
   const exists = await prisma.unit.findUnique({ where: { code } });
@@ -91,6 +100,7 @@ export async function POST(request: Request) {
         summary: `Unit master ${created.code} - ${created.name} ditambahkan`,
         metadata: { after: { code: created.code, name: created.name, type: created.type } },
         ipAddress: ip,
+        ...auditScopeFromUnit(created),
       },
     });
     return created;

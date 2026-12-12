@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { resolveAccessibleUnitIds } from "@/application/assets/unit-scope";
+import {
+  auditScopeFromUnit,
+  getRequestScope,
+  scopeNotFoundResponse,
+} from "@/application/scope/branch-scope";
 import { computeAssetDiff } from "@/domain/asset-diff";
 import { calculateStraightLineDepreciation } from "@/domain/depreciation";
 import { canPerform } from "@/domain/rbac";
@@ -52,8 +56,9 @@ export async function GET(
   }
 
   const { id } = await context.params;
-  const asset = await prisma.asset.findUnique({
-    where: { id },
+  const { filters } = await getRequestScope(prisma, auth.user);
+  const asset = await prisma.asset.findFirst({
+    where: { id, ...filters.assets },
     include: {
       category: true,
       unit: true,
@@ -85,15 +90,7 @@ export async function GET(
   });
 
   if (!asset) {
-    return NextResponse.json({ error: "Aset tidak ditemukan." }, { status: 404 });
-  }
-
-  const accessibleUnits = await resolveAccessibleUnitIds(prisma, auth.user);
-  if (accessibleUnits && !accessibleUnits.includes(asset.unitId)) {
-    return NextResponse.json(
-      { error: "Anda hanya dapat mengakses aset pada unit kerja Anda." },
-      { status: 403 }
-    );
+    return scopeNotFoundResponse();
   }
 
   const depreciation = calculateStraightLineDepreciation({
@@ -159,9 +156,13 @@ export async function PATCH(
     );
   }
 
-  const existing = await prisma.asset.findUnique({ where: { id } });
+  const { filters } = await getRequestScope(prisma, auth.user);
+  const existing = await prisma.asset.findFirst({
+    where: { id, ...filters.assets },
+    include: { unit: { select: { id: true, parentUnitId: true } } },
+  });
   if (!existing) {
-    return NextResponse.json({ error: "Aset tidak ditemukan." }, { status: 404 });
+    return scopeNotFoundResponse();
   }
 
   const nextCost = parsed.data.acquisitionCost ?? Number(existing.acquisitionCost);
@@ -247,6 +248,7 @@ export async function PATCH(
           after: diff.after,
         } as object,
         ipAddress: ip,
+        ...auditScopeFromUnit(existing.unit),
       },
     });
 

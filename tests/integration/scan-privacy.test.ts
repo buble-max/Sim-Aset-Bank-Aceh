@@ -169,7 +169,7 @@ describe("Task 7 — Public 5-Field QR Scan, Anti-Enumeration & Rate Limit (asse
     );
     expect(okOwn.status).toBe(200);
 
-    // STAF_UNIT looking up KP-TI asset -> 403
+    // STAF_UNIT looking up KP-TI asset -> anti-enumeration 404 identical to unknown code
     const forbiddenOther = await postScanLookup(
       buildTestRequest("/api/scan/lookup", {
         method: "POST",
@@ -177,7 +177,16 @@ describe("Task 7 — Public 5-Field QR Scan, Anti-Enumeration & Rate Limit (asse
         body: { assetCode: "BAS-ELK-2024-0001" },
       })
     );
-    expect(forbiddenOther.status).toBe(403);
+    const unknownCode = await postScanLookup(
+      buildTestRequest("/api/scan/lookup", {
+        method: "POST",
+        cookieToken: stafToken,
+        body: { assetCode: "BAS-ELK-2099-9999" },
+      })
+    );
+    expect(forbiddenOther.status).toBe(404);
+    expect(unknownCode.status).toBe(404);
+    expect(await forbiddenOther.text()).toBe(await unknownCode.text());
   });
 
   test("public scan endpoint enforces 30 requests/minute per IP rate limit (31st returns 429)", async () => {

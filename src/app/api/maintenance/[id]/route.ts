@@ -6,6 +6,11 @@ import {
   MaintenanceStatus,
 } from "@prisma/client";
 import { z } from "zod";
+import {
+  auditScopeFromUnit,
+  getRequestScope,
+  scopeNotFoundResponse,
+} from "@/application/scope/branch-scope";
 import { getEnv } from "@/infrastructure/config/env";
 import { prisma } from "@/infrastructure/db/prisma";
 import { requireApiAuth } from "@/infrastructure/security/api-guard";
@@ -50,12 +55,17 @@ export async function PATCH(
     );
   }
 
-  const existing = await prisma.maintenanceRecord.findUnique({
-    where: { id },
-    include: { asset: true },
+  const { filters } = await getRequestScope(prisma, auth.user);
+  const existing = await prisma.maintenanceRecord.findFirst({
+    where: { id, ...filters.maintenanceRecords },
+    include: {
+      asset: {
+        include: { unit: { select: { id: true, parentUnitId: true } } },
+      },
+    },
   });
   if (!existing) {
-    return NextResponse.json({ error: "Catatan pemeliharaan tidak ditemukan." }, { status: 404 });
+    return scopeNotFoundResponse();
   }
 
   if (TERMINAL_MAINTENANCE.has(existing.status)) {
@@ -142,6 +152,7 @@ export async function PATCH(
             },
           },
           ipAddress: ip,
+          ...auditScopeFromUnit(existing.asset.unit),
         },
       });
 

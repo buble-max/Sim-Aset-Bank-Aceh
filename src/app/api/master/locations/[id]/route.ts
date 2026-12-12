@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { auditScopeFromUnit } from "@/application/scope/branch-scope";
 import { getEnv } from "@/infrastructure/config/env";
 import { prisma } from "@/infrastructure/db/prisma";
 import { requireApiAuth } from "@/infrastructure/security/api-guard";
@@ -34,7 +35,10 @@ export async function PATCH(
     );
   }
 
-  const existing = await prisma.location.findUnique({ where: { id } });
+  const existing = await prisma.location.findUnique({
+    where: { id },
+    include: { unit: { select: { id: true, parentUnitId: true } } },
+  });
   if (!existing) {
     return NextResponse.json({ error: "Lokasi tidak ditemukan." }, { status: 404 });
   }
@@ -55,6 +59,7 @@ export async function PATCH(
           after: { name: updated.name, floor: updated.floor, isActive: updated.isActive },
         },
         ipAddress: ip,
+        ...auditScopeFromUnit(existing.unit),
       },
     });
     return updated;

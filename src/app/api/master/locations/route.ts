@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { auditScopeFromUnit } from "@/application/scope/branch-scope";
 import { getEnv } from "@/infrastructure/config/env";
 import { prisma } from "@/infrastructure/db/prisma";
 import { requireApiAuth } from "@/infrastructure/security/api-guard";
@@ -86,6 +87,7 @@ export async function POST(request: Request) {
         summary: `Lokasi ${created.code} (${created.name}) ditambahkan pada unit ${unit.code}`,
         metadata: { after: { unitCode: unit.code, code: created.code, name: created.name } },
         ipAddress: ip,
+        ...auditScopeFromUnit(unit),
       },
     });
     return created;

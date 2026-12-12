@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { AssetCondition, AssetStatus, DamageReportStatus, MaintenanceStatus, RequestStatus } from "@prisma/client";
-import { resolveAccessibleUnitIds } from "@/application/assets/unit-scope";
+import { getRequestScope } from "@/application/scope/branch-scope";
 import { calculateStraightLineDepreciation } from "@/domain/depreciation";
 import { prisma } from "@/infrastructure/db/prisma";
 import { requireApiAuth } from "@/infrastructure/security/api-guard";
@@ -9,12 +9,11 @@ export async function GET(request: Request) {
   const auth = await requireApiAuth(request);
   if (!auth.ok) return auth.response;
 
-  const accessibleUnits = await resolveAccessibleUnitIds(prisma, auth.user);
-  const unitWhere = accessibleUnits ? { unitId: { in: accessibleUnits } } : {};
+  const { filters } = await getRequestScope(prisma, auth.user);
 
   const [assets, pendingRequests, openDamages, upcomingMaintenance] = await Promise.all([
     prisma.asset.findMany({
-      where: unitWhere,
+      where: filters.assets,
       select: {
         acquisitionDate: true,
         acquisitionCost: true,
@@ -28,8 +27,15 @@ export async function GET(request: Request) {
     }),
     prisma.assetRequest.findMany({
       where: {
-        status: { in: [RequestStatus.MENUNGGU_PERSETUJUAN, RequestStatus.DISETUJUI] },
-        ...(accessibleUnits ? { asset: { unitId: { in: accessibleUnits } } } : {}),
+        ...filters.assetRequests,
+        status: {
+          in: [
+            RequestStatus.MENUNGGU_PERSETUJUAN,
+            RequestStatus.MENUNGGU_PERSETUJUAN_TAHAP_1,
+            RequestStatus.MENUNGGU_PERSETUJUAN_TAHAP_2,
+            RequestStatus.DISETUJUI,
+          ],
+        },
       },
       orderBy: { createdAt: "desc" },
       take: 6,
@@ -45,14 +51,14 @@ export async function GET(request: Request) {
     }),
     prisma.damageReport.count({
       where: {
+        ...filters.damageReports,
         status: DamageReportStatus.DILAPORKAN,
-        ...(accessibleUnits ? { asset: { unitId: { in: accessibleUnits } } } : {}),
       },
     }),
     prisma.maintenanceRecord.findMany({
       where: {
+        ...filters.maintenanceRecords,
         status: { in: [MaintenanceStatus.DIJADWALKAN, MaintenanceStatus.DALAM_PROSES] },
-        ...(accessibleUnits ? { asset: { unitId: { in: accessibleUnits } } } : {}),
       },
       orderBy: { scheduledDate: "asc" },
       take: 6,

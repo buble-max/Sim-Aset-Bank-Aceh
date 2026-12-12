@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { resolveAuditScope } from "@/application/scope/branch-scope";
 import {
   generateReport,
   ReportAccessError,
@@ -64,7 +65,8 @@ export async function GET(request: Request) {
     const printedBy = `${auth.user.name} (${auth.user.nip})`;
     const ip = getClientIp(request.headers, getEnv().TRUST_PROXY);
 
-    // Record every export in append-only audit_logs
+    // Record every export in append-only audit_logs with branch/unit scope
+    const auditScope = await resolveAuditScope(prisma, auth.user.unitId);
     await prisma.auditLog.create({
       data: {
         actorId: auth.user.id,
@@ -80,6 +82,7 @@ export async function GET(request: Request) {
           rowCount: report.rows.length,
         },
         ipAddress: ip,
+        ...auditScope,
       },
     });
 

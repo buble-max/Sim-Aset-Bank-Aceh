@@ -6,6 +6,11 @@ import {
   RequestType,
 } from "@prisma/client";
 import { z } from "zod";
+import {
+  auditScopeFromUnit,
+  getRequestScope,
+  scopeNotFoundResponse,
+} from "@/application/scope/branch-scope";
 import { formatRequestNumber } from "@/domain/asset-code";
 import { getEnv } from "@/infrastructure/config/env";
 import { prisma } from "@/infrastructure/db/prisma";
@@ -43,12 +48,17 @@ export async function POST(
     );
   }
 
-  const existing = await prisma.damageReport.findUnique({
-    where: { id },
-    include: { asset: true },
+  const { filters } = await getRequestScope(prisma, auth.user);
+  const existing = await prisma.damageReport.findFirst({
+    where: { id, ...filters.damageReports },
+    include: {
+      asset: {
+        include: { unit: { select: { id: true, parentUnitId: true } } },
+      },
+    },
   });
   if (!existing) {
-    return NextResponse.json({ error: "Laporan kerusakan tidak ditemukan." }, { status: 404 });
+    return scopeNotFoundResponse();
   }
   if (existing.status !== DamageReportStatus.DILAPORKAN) {
     return NextResponse.json(
@@ -100,6 +110,7 @@ export async function POST(
             },
           },
           ipAddress: ip,
+          ...auditScopeFromUnit(existing.asset.unit),
         },
       });
 
@@ -148,6 +159,7 @@ export async function POST(
               damageReportId: id,
             },
             ipAddress: ip,
+            ...auditScopeFromUnit(existing.asset.unit),
           },
         });
       }

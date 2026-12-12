@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { resolveAuditScope } from "@/application/scope/branch-scope";
 import {
   extractSessionTokenFromRequest,
   getSessionCookieOptions,
@@ -25,6 +26,7 @@ export async function POST(request: Request) {
   }
 
   if (user) {
+    const auditScope = await resolveAuditScope(prisma, user.unitId);
     await prisma.auditLog.create({
       data: {
         actorId: user.id,
@@ -34,6 +36,7 @@ export async function POST(request: Request) {
         entityId: user.id,
         summary: `${user.email} keluar dari sistem`,
         ipAddress: getClientIp(request.headers, env.TRUST_PROXY),
+        ...auditScope,
       },
     });
   }

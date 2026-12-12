@@ -28,54 +28,67 @@ interface NavItem {
   roles: AuthenticatedUser["role"][];
 }
 
+const ALL_ROLES: AuthenticatedUser["role"][] = [
+  "ADMIN_ASET",
+  "ADMIN_CABANG",
+  "KEPALA_BAGIAN",
+  "KEPALA_CABANG",
+  "KEPALA_KCP",
+  "KASIE_UMUM",
+  "KASIE_OPERASIONAL",
+  "STAF_UNIT",
+  "STAF_KCP",
+  "AUDITOR",
+];
+
 const NAV_ITEMS: NavItem[] = [
   {
     href: "/",
     label: "Dasbor",
     icon: LayoutDashboard,
-    roles: ["ADMIN_ASET", "STAF_UNIT", "KEPALA_BAGIAN", "AUDITOR"],
+    roles: ALL_ROLES,
   },
   {
     href: "/assets",
     label: "Daftar Aset",
     icon: Package,
-    roles: ["ADMIN_ASET", "STAF_UNIT", "KEPALA_BAGIAN", "AUDITOR"],
+    roles: ALL_ROLES,
   },
   {
     href: "/scan",
     label: "Scan QR Aset",
     icon: QrCode,
-    roles: ["ADMIN_ASET", "STAF_UNIT", "KEPALA_BAGIAN", "AUDITOR"],
+    roles: ALL_ROLES,
   },
   {
     href: "/requests",
     label: "Persetujuan & Laporan",
     icon: ClipboardCheck,
-    roles: ["ADMIN_ASET", "STAF_UNIT", "KEPALA_BAGIAN"],
+    roles: ALL_ROLES.filter((r) => r !== "AUDITOR"),
   },
   {
     href: "/maintenance",
     label: "Pemeliharaan",
     icon: Wrench,
-    roles: ["ADMIN_ASET", "STAF_UNIT", "KEPALA_BAGIAN", "AUDITOR"],
+    roles: ALL_ROLES,
   },
   {
     href: "/reports",
     label: "Laporan & Ekspor",
     icon: FileBarChart2,
-    roles: ["ADMIN_ASET", "STAF_UNIT", "KEPALA_BAGIAN", "AUDITOR"],
+    roles: ALL_ROLES,
   },
   {
     href: "/master",
-    label: "Data Master",
+    label: "Data Master & Pengguna",
     icon: Database,
-    roles: ["ADMIN_ASET"],
+    roles: ["ADMIN_ASET", "ADMIN_CABANG"],
   },
   {
     href: "/audit-logs",
     label: "Log Audit",
     icon: History,
-    roles: ["ADMIN_ASET", "KEPALA_BAGIAN", "AUDITOR"],
+    roles: ["ADMIN_ASET", "ADMIN_CABANG", "KEPALA_BAGIAN", "KEPALA_CABANG", "AUDITOR"],
   },
 ];
 

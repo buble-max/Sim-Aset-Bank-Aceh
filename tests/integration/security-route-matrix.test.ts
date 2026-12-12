@@ -1,7 +1,15 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import {
+  DamageSeverity,
+  MaintenanceType,
+  RequestType,
+  UnitType,
+  UserRole,
+} from "@prisma/client";
 import { runDemoSeed } from "../../prisma/seed";
+import { hashPassword } from "@/infrastructure/auth/password";
 import nextConfig from "../../next.config";
 import { buildTestRequest, resetTestDatabase } from "../helpers/test-db";
 
@@ -465,5 +473,257 @@ describe("Task 10 — Security & SoD Final Matrix Audit (asset_bank_test)", () =
       "utf8"
     );
     expect(loginPageSrc).toContain('process.env.NODE_ENV !== "production"');
+  });
+
+  test("V2 Role Matrix & Cross-Branch Anti-IDOR Audit across ALL routes (direct ID, query filter, and export)", async () => {
+    const [
+      getLookups,
+      getAssets,
+      getAssetById,
+      getAssetQr,
+      getUsers,
+      getRequests,
+      getDamages,
+      getMaint,
+      getDashboard,
+      getReports,
+      getExport,
+      getAuditLogs,
+    ] = await Promise.all([
+      import("@/app/api/lookups/route").then((m) => m.GET),
+      import("@/app/api/assets/route").then((m) => m.GET),
+      import("@/app/api/assets/[id]/route").then((m) => m.GET),
+      import("@/app/api/assets/[id]/qr/route").then((m) => m.GET),
+      import("@/app/api/master/users/route").then((m) => m.GET),
+      import("@/app/api/requests/route").then((m) => m.GET),
+      import("@/app/api/damage-reports/route").then((m) => m.GET),
+      import("@/app/api/maintenance/route").then((m) => m.GET),
+      import("@/app/api/dashboard/route").then((m) => m.GET),
+      import("@/app/api/reports/route").then((m) => m.GET),
+      import("@/app/api/reports/export/route").then((m) => m.GET),
+      import("@/app/api/audit-logs/route").then((m) => m.GET),
+    ]);
+
+    const pwHash = await hashPassword("DemoBank2026!");
+    const kcBna = await prisma.unit.findUniqueOrThrow({ where: { code: "KC-BNA" } });
+    const catElk = await prisma.assetCategory.findUniqueOrThrow({ where: { code: "ELK" } });
+
+    // Create Branch B (KC-LSM) + KCP-BNA + KCP-LSM + Branch B resources
+    const [kcpBna, kcLsm] = await Promise.all([
+      prisma.unit.create({
+        data: { code: "KCP-MTR-A", name: "KCP Matrix A", type: UnitType.KCP, parentUnitId: kcBna.id },
+      }),
+      prisma.unit.create({
+        data: { code: "KC-MTR-B", name: "KC Matrix B", type: UnitType.KANTOR_CABANG },
+      }),
+    ]);
+    const locLsm = await prisma.location.create({
+      data: { unitId: kcLsm.id, code: "MTR-B-01", name: "Ruang Matrix B" },
+    });
+
+    const [acA, kcHeadA, kasieUmumA, kasieOpsA, kepalaKcpA, stafKcpA, acB] = await Promise.all([
+      prisma.user.create({
+        data: { nip: "MTR-ACA", name: "AC A", email: "mtr.aca@demo.bankaceh.local", passwordHash: pwHash, role: UserRole.ADMIN_CABANG, unitId: kcBna.id },
+      }),
+      prisma.user.create({
+        data: { nip: "MTR-KCA", name: "KC A", email: "mtr.kca@demo.bankaceh.local", passwordHash: pwHash, role: UserRole.KEPALA_CABANG, unitId: kcBna.id },
+      }),
+      prisma.user.create({
+        data: { nip: "MTR-KUA", name: "KU A", email: "mtr.kua@demo.bankaceh.local", passwordHash: pwHash, role: UserRole.KASIE_UMUM, unitId: kcBna.id },
+      }),
+      prisma.user.create({
+        data: { nip: "MTR-KOA", name: "KO A", email: "mtr.koa@demo.bankaceh.local", passwordHash: pwHash, role: UserRole.KASIE_OPERASIONAL, unitId: kcBna.id },
+      }),
+      prisma.user.create({
+        data: { nip: "MTR-KKCPA", name: "KKCP A", email: "mtr.kkcpa@demo.bankaceh.local", passwordHash: pwHash, role: UserRole.KEPALA_KCP, unitId: kcpBna.id },
+      }),
+      prisma.user.create({
+        data: { nip: "MTR-SKCPA", name: "SKCP A", email: "mtr.skcpa@demo.bankaceh.local", passwordHash: pwHash, role: UserRole.STAF_KCP, unitId: kcpBna.id },
+      }),
+      prisma.user.create({
+        data: { nip: "MTR-ACB", name: "AC B", email: "mtr.acb@demo.bankaceh.local", passwordHash: pwHash, role: UserRole.ADMIN_CABANG, unitId: kcLsm.id },
+      }),
+    ]);
+
+    const [acATok, kcHeadATok, kuATok, koATok, kkcpATok, skcpATok] = await Promise.all([
+      createSession(prisma, acA.id).then((s) => s.rawToken),
+      createSession(prisma, kcHeadA.id).then((s) => s.rawToken),
+      createSession(prisma, kasieUmumA.id).then((s) => s.rawToken),
+      createSession(prisma, kasieOpsA.id).then((s) => s.rawToken),
+      createSession(prisma, kepalaKcpA.id).then((s) => s.rawToken),
+      createSession(prisma, stafKcpA.id).then((s) => s.rawToken),
+    ]);
+
+    // Branch B entities (targets for cross-branch IDOR tests)
+    const assetB = await prisma.asset.create({
+      data: {
+        assetCode: "BAS-ELK-2026-8801",
+        qrToken: "mtrb_token_123456789012345678901",
+        name: "Aset Rahasia Cabang B",
+        categoryId: catElk.id,
+        brand: "Dell",
+        acquisitionDate: new Date("2026-01-10"),
+        acquisitionCost: "50000000.00",
+        usefulLifeYears: 4,
+        residualValue: "0.00",
+        unitId: kcLsm.id,
+        locationId: locLsm.id,
+        holderName: "PIC Cabang B",
+        createdById: acB.id,
+      },
+    });
+    const reqB = await prisma.assetRequest.create({
+      data: {
+        requestNumber: "REQ-HPS-2026-8801",
+        type: RequestType.PENGHAPUSAN,
+        assetId: assetB.id,
+        requestedById: acB.id,
+        reason: "Penghapusan aset Cabang B",
+      },
+    });
+    const dmgB = await prisma.damageReport.create({
+      data: {
+        assetId: assetB.id,
+        reportedById: acB.id,
+        severity: DamageSeverity.RUSAK_RINGAN,
+        description: "Kerusakan aset Cabang B",
+      },
+    });
+    const maintB = await prisma.maintenanceRecord.create({
+      data: {
+        assetId: assetB.id,
+        type: MaintenanceType.TERJADWAL,
+        scheduledDate: new Date("2026-12-30"),
+        description: "Pemeliharaan aset Cabang B",
+        handledById: acB.id,
+      },
+    });
+
+    // 1. Role permissions matrix for all 6 new roles
+    // Master global routes (units/locations/categories) forbidden for ALL branch/KCP roles
+    for (const tok of [acATok, kcHeadATok, kuATok, koATok, kkcpATok, skcpATok]) {
+      expect((await postUnits(buildTestRequest("/api/master/units", { method: "POST", cookieToken: tok, body: {} }))).status).toBe(403);
+      expect((await postLocations(buildTestRequest("/api/master/locations", { method: "POST", cookieToken: tok, body: {} }))).status).toBe(403);
+      expect((await postCategories(buildTestRequest("/api/master/categories", { method: "POST", cookieToken: tok, body: {} }))).status).toBe(403);
+    }
+
+    // Audit logs: allowed for ADMIN_CABANG & KEPALA_CABANG; forbidden for KASIE_*, KEPALA_KCP, STAF_KCP
+    expect((await getAuditLogs(buildTestRequest("/api/audit-logs", { cookieToken: acATok }))).status).toBe(200);
+    expect((await getAuditLogs(buildTestRequest("/api/audit-logs", { cookieToken: kcHeadATok }))).status).toBe(200);
+    for (const tok of [kuATok, koATok, kkcpATok, skcpATok]) {
+      expect((await getAuditLogs(buildTestRequest("/api/audit-logs", { cookieToken: tok }))).status).toBe(403);
+    }
+
+    // Report export: allowed for ADMIN_CABANG, KEPALA_CABANG, KASIE_*; forbidden for KEPALA_KCP & STAF_KCP
+    for (const tok of [kkcpATok, skcpATok]) {
+      expect((await getExport(buildTestRequest("/api/reports/export?type=assets_by_unit&format=pdf", { cookieToken: tok }))).status).toBe(403);
+    }
+
+    // Request review: forbidden for ADMIN_CABANG & STAF_KCP
+    for (const tok of [acATok, skcpATok]) {
+      expect(
+        (
+          await postReview(
+            buildTestRequest(`/api/requests/${reqB.id}/review`, {
+              method: "POST",
+              cookieToken: tok,
+              body: { decision: "APPROVE" },
+            }),
+            { params: Promise.resolve({ id: reqB.id }) }
+          )
+        ).status
+      ).toBe(403);
+    }
+
+    // Request execute & asset create: forbidden for KEPALA_CABANG, KASIE_*, KEPALA_KCP, STAF_KCP
+    for (const tok of [kcHeadATok, kuATok, koATok, kkcpATok, skcpATok]) {
+      expect((await postAssets(buildTestRequest("/api/assets", { method: "POST", cookieToken: tok, body: {} }))).status).toBe(403);
+      expect(
+        (
+          await postExecute(
+            buildTestRequest(`/api/requests/${reqB.id}/execute`, {
+              method: "POST",
+              cookieToken: tok,
+              body: {},
+            }),
+            { params: Promise.resolve({ id: reqB.id }) }
+          )
+        ).status
+      ).toBe(403);
+    }
+
+    // User management: forbidden for KEPALA_CABANG, KASIE_*, KEPALA_KCP, STAF_KCP
+    for (const tok of [kcHeadATok, kuATok, koATok, kkcpATok, skcpATok]) {
+      expect((await getUsers(buildTestRequest("/api/master/users", { cookieToken: tok }))).status).toBe(403);
+      expect((await postUsers(buildTestRequest("/api/master/users", { method: "POST", cookieToken: tok, body: {} }))).status).toBe(403);
+    }
+
+    // 2. Cross-branch IDOR tests: Branch A users accessing Branch B resources via direct ID -> anti-enumeration 404
+    const fakeId = "c_missing_matrix_000000001";
+    const idChecks: Array<() => Promise<[Response, Response]>> = [
+      async () => [
+        await getAssetById(buildTestRequest(`/api/assets/${assetB.id}`, { cookieToken: acATok }), { params: Promise.resolve({ id: assetB.id }) }),
+        await getAssetById(buildTestRequest(`/api/assets/${fakeId}`, { cookieToken: acATok }), { params: Promise.resolve({ id: fakeId }) }),
+      ],
+      async () => [
+        await patchAsset(buildTestRequest(`/api/assets/${assetB.id}`, { method: "PATCH", cookieToken: acATok, body: { name: "Aset Uji Valid" } }), { params: Promise.resolve({ id: assetB.id }) }),
+        await patchAsset(buildTestRequest(`/api/assets/${fakeId}`, { method: "PATCH", cookieToken: acATok, body: { name: "Aset Uji Valid" } }), { params: Promise.resolve({ id: fakeId }) }),
+      ],
+      async () => [
+        await getAssetQr(buildTestRequest(`/api/assets/${assetB.id}/qr`, { cookieToken: acATok }), { params: Promise.resolve({ id: assetB.id }) }),
+        await getAssetQr(buildTestRequest(`/api/assets/${fakeId}/qr`, { cookieToken: acATok }), { params: Promise.resolve({ id: fakeId }) }),
+      ],
+      async () => [
+        await patchUser(buildTestRequest(`/api/master/users/${acB.id}`, { method: "PATCH", cookieToken: acATok, body: { isActive: false } }), { params: Promise.resolve({ id: acB.id }) }),
+        await patchUser(buildTestRequest(`/api/master/users/${fakeId}`, { method: "PATCH", cookieToken: acATok, body: { isActive: false } }), { params: Promise.resolve({ id: fakeId }) }),
+      ],
+      async () => [
+        await postReview(buildTestRequest(`/api/requests/${reqB.id}/review`, { method: "POST", cookieToken: kcHeadATok, body: { decision: "APPROVE" } }), { params: Promise.resolve({ id: reqB.id }) }),
+        await postReview(buildTestRequest(`/api/requests/${fakeId}/review`, { method: "POST", cookieToken: kcHeadATok, body: { decision: "APPROVE" } }), { params: Promise.resolve({ id: fakeId }) }),
+      ],
+      async () => [
+        await postExecute(buildTestRequest(`/api/requests/${reqB.id}/execute`, { method: "POST", cookieToken: acATok, body: {} }), { params: Promise.resolve({ id: reqB.id }) }),
+        await postExecute(buildTestRequest(`/api/requests/${fakeId}/execute`, { method: "POST", cookieToken: acATok, body: {} }), { params: Promise.resolve({ id: fakeId }) }),
+      ],
+      async () => [
+        await postCancel(buildTestRequest(`/api/requests/${reqB.id}/cancel`, { method: "POST", cookieToken: acATok, body: {} }), { params: Promise.resolve({ id: reqB.id }) }),
+        await postCancel(buildTestRequest(`/api/requests/${fakeId}/cancel`, { method: "POST", cookieToken: acATok, body: {} }), { params: Promise.resolve({ id: fakeId }) }),
+      ],
+      async () => [
+        await postDamageVerify(buildTestRequest(`/api/damage-reports/${dmgB.id}/verify`, { method: "POST", cookieToken: acATok, body: { verifiedCondition: "RUSAK_RINGAN", verificationNotes: "Test" } }), { params: Promise.resolve({ id: dmgB.id }) }),
+        await postDamageVerify(buildTestRequest(`/api/damage-reports/${fakeId}/verify`, { method: "POST", cookieToken: acATok, body: { verifiedCondition: "RUSAK_RINGAN", verificationNotes: "Test" } }), { params: Promise.resolve({ id: fakeId }) }),
+      ],
+      async () => [
+        await patchMaint(buildTestRequest(`/api/maintenance/${maintB.id}`, { method: "PATCH", cookieToken: acATok, body: { status: "DALAM_PROSES" } }), { params: Promise.resolve({ id: maintB.id }) }),
+        await patchMaint(buildTestRequest(`/api/maintenance/${fakeId}`, { method: "PATCH", cookieToken: acATok, body: { status: "DALAM_PROSES" } }), { params: Promise.resolve({ id: fakeId }) }),
+      ],
+    ];
+
+    for (const runPair of idChecks) {
+      const [outScopeRes, missingRes] = await runPair();
+      expect(outScopeRes.status).toBe(404);
+      expect(missingRes.status).toBe(404);
+      expect(await outScopeRes.text()).toBe(await missingRes.text());
+    }
+
+    // 3. Cross-branch query filters & exports -> 403
+    expect((await getAssets(buildTestRequest(`/api/assets?unitId=${kcLsm.id}`, { cookieToken: acATok }))).status).toBe(403);
+    expect((await getReports(buildTestRequest(`/api/reports?type=assets_by_unit&unitId=${kcLsm.id}`, { cookieToken: acATok }))).status).toBe(403);
+    expect((await getExport(buildTestRequest(`/api/reports/export?type=assets_by_unit&format=pdf&unitId=${kcLsm.id}`, { cookieToken: acATok }))).status).toBe(403);
+    expect((await getExport(buildTestRequest(`/api/reports/export?type=assets_by_unit&format=xlsx&unitId=${kcLsm.id}`, { cookieToken: kcHeadATok }))).status).toBe(403);
+
+    // 4. List endpoints never leak Branch B records to Branch A
+    const [lkA, reqsA, dmgsA, maintsA, dashA] = await Promise.all([
+      getLookups(buildTestRequest("/api/lookups", { cookieToken: acATok })).then((r) => r.json()),
+      getRequests(buildTestRequest("/api/requests", { cookieToken: acATok })).then((r) => r.json()),
+      getDamages(buildTestRequest("/api/damage-reports", { cookieToken: acATok })).then((r) => r.json()),
+      getMaint(buildTestRequest("/api/maintenance", { cookieToken: acATok })).then((r) => r.json()),
+      getDashboard(buildTestRequest("/api/dashboard", { cookieToken: acATok })).then((r) => r.json()),
+    ]);
+    expect((lkA as { units: Array<{ id: string }> }).units.some((u) => u.id === kcLsm.id)).toBe(false);
+    expect((reqsA as { requests: Array<{ id: string }> }).requests.some((r) => r.id === reqB.id)).toBe(false);
+    expect((dmgsA as { reports: Array<{ id: string }> }).reports.some((d) => d.id === dmgB.id)).toBe(false);
+    expect((maintsA as { records: Array<{ id: string }> }).records.some((m) => m.id === maintB.id)).toBe(false);
+    expect((dashA as { pendingRequests: Array<{ id: string }> }).pendingRequests.some((r) => r.id === reqB.id)).toBe(false);
   });
 });

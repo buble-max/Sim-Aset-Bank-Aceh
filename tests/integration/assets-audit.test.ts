@@ -221,7 +221,7 @@ describe("Task 6 — Asset Management, QR Tokens & Audited Edit (asset_bank_test
     expect(meta.after.usefulLifeYears).toBe(5);
   });
 
-  test("STAF_UNIT list and detail are strictly scoped to own unit (KC-BNA); KP-TI asset returns 403", async () => {
+  test("STAF_UNIT list and detail are strictly scoped to own unit (KC-BNA); KP-TI asset returns anti-enumeration 404 identical to missing ID", async () => {
     const listRes = await getAssets(
       buildTestRequest("/api/assets", { cookieToken: stafToken })
     );
@@ -240,6 +240,12 @@ describe("Task 6 — Asset Management, QR Tokens & Audited Edit (asset_bank_test
       buildTestRequest(`/api/assets/${kpTiAssetId}`, { cookieToken: stafToken }),
       { params: Promise.resolve({ id: kpTiAssetId }) }
     );
-    expect(otherUnitDetail.status).toBe(403);
+    const missingDetail = await getAssetById(
+      buildTestRequest("/api/assets/c_nonexistent_id_00001", { cookieToken: stafToken }),
+      { params: Promise.resolve({ id: "c_nonexistent_id_00001" }) }
+    );
+    expect(otherUnitDetail.status).toBe(404);
+    expect(missingDetail.status).toBe(404);
+    expect(await otherUnitDetail.text()).toBe(await missingDetail.text());
   });
 });

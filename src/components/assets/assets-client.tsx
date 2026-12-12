@@ -59,7 +59,7 @@ export function AssetsClient({ userRole }: { userRole: DomainUserRole }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const canCreate = userRole === "ADMIN_ASET";
+  const canCreate = userRole === "ADMIN_ASET" || userRole === "ADMIN_CABANG";
 
   useEffect(() => {
     void fetch("/api/lookups")

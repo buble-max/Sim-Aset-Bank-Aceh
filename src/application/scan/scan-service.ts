@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
-import { resolveAccessibleUnitIds } from "@/application/assets/unit-scope";
+import { isUnitInScope, resolveUserScope } from "@/application/scope/branch-scope";
 import { calculateStraightLineDepreciation, type DepreciationResult } from "@/domain/depreciation";
 import type { AuthenticatedUser } from "@/infrastructure/auth/session";
 import { isValidQrTokenFormat } from "@/infrastructure/qr/qr-service";
@@ -72,8 +72,8 @@ export async function resolveAssetScan(
   });
   if (!fullRow) return { found: false };
 
-  const accessibleUnits = await resolveAccessibleUnitIds(prismaClient, user);
-  if (accessibleUnits && !accessibleUnits.includes(fullRow.unitId)) {
+  const scope = await resolveUserScope(prismaClient, user);
+  if (!isUnitInScope(scope, fullRow.unitId)) {
     return {
       found: true,
       mode: "public_restricted",

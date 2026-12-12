@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { MaintenanceStatus, MaintenanceType } from "@prisma/client";
 import { z } from "zod";
-import { resolveAccessibleUnitIds } from "@/application/assets/unit-scope";
+import {
+  auditScopeFromUnit,
+  getRequestScope,
+  scopeNotFoundResponse,
+} from "@/application/scope/branch-scope";
 import { getEnv } from "@/infrastructure/config/env";
 import { prisma } from "@/infrastructure/db/prisma";
 import { requireApiAuth } from "@/infrastructure/security/api-guard";
@@ -20,13 +24,13 @@ export async function GET(request: Request) {
   const auth = await requireApiAuth(request, { permission: "MAINTENANCE_VIEW" });
   if (!auth.ok) return auth.response;
 
-  const accessibleUnits = await resolveAccessibleUnitIds(prisma, auth.user);
+  const { filters } = await getRequestScope(prisma, auth.user);
   const url = new URL(request.url);
   const statusFilter = url.searchParams.get("status")?.trim() || "";
 
   const records = await prisma.maintenanceRecord.findMany({
     where: {
-      ...(accessibleUnits ? { asset: { unitId: { in: accessibleUnits } } } : {}),
+      ...filters.maintenanceRecords,
       ...(statusFilter &&
       Object.values(MaintenanceStatus).includes(statusFilter as MaintenanceStatus)
         ? { status: statusFilter as MaintenanceStatus }
@@ -84,9 +88,13 @@ export async function POST(request: Request) {
     );
   }
 
-  const asset = await prisma.asset.findUnique({ where: { id: parsed.data.assetId } });
+  const { filters } = await getRequestScope(prisma, auth.user);
+  const asset = await prisma.asset.findFirst({
+    where: { id: parsed.data.assetId, ...filters.assets },
+    include: { unit: { select: { id: true, parentUnitId: true } } },
+  });
   if (!asset) {
-    return NextResponse.json({ error: "Aset tidak ditemukan." }, { status: 404 });
+    return scopeNotFoundResponse();
   }
   if (asset.status === "DIHAPUSKAN") {
     return NextResponse.json(
@@ -128,6 +136,7 @@ export async function POST(request: Request) {
           cost: parsed.data.cost,
         },
         ipAddress: ip,
+        ...auditScopeFromUnit(asset.unit),
       },
     });
 

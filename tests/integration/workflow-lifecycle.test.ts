@@ -134,38 +134,58 @@ describe("Task 8 — Damage Reports, 3-Stage Strict Workflow, Concurrency CAS & 
       ).status
     ).toBe(403);
 
-    // STAF_UNIT (KC-BNA) trying to report damage or submit request for KP-TI asset -> 403
-    expect(
-      (
-        await postDamage(
-          buildTestRequest("/api/damage-reports", {
-            method: "POST",
-            cookieToken: stafToken,
-            body: {
-              assetId: kpTiAssetId,
-              severity: "RUSAK_RINGAN",
-              description: "Lapor aset unit lain harus ditolak",
-            },
-          })
-        )
-      ).status
-    ).toBe(403);
+    // STAF_UNIT (KC-BNA) trying to report damage or submit request for KP-TI asset -> anti-enumeration 404
+    const crossDamage = await postDamage(
+      buildTestRequest("/api/damage-reports", {
+        method: "POST",
+        cookieToken: stafToken,
+        body: {
+          assetId: kpTiAssetId,
+          severity: "RUSAK_RINGAN",
+          description: "Lapor aset unit lain harus ditolak",
+        },
+      })
+    );
+    const missingDamage = await postDamage(
+      buildTestRequest("/api/damage-reports", {
+        method: "POST",
+        cookieToken: stafToken,
+        body: {
+          assetId: "c_nonexistent_asset_001",
+          severity: "RUSAK_RINGAN",
+          description: "Lapor aset fiktif",
+        },
+      })
+    );
+    expect(crossDamage.status).toBe(404);
+    expect(missingDamage.status).toBe(404);
+    expect(await crossDamage.text()).toBe(await missingDamage.text());
 
-    expect(
-      (
-        await postRequest(
-          buildTestRequest("/api/requests", {
-            method: "POST",
-            cookieToken: stafToken,
-            body: {
-              type: "PERBAIKAN",
-              assetId: kpTiAssetId,
-              reason: "Pengajuan aset unit lain harus ditolak",
-            },
-          })
-        )
-      ).status
-    ).toBe(403);
+    const crossReq = await postRequest(
+      buildTestRequest("/api/requests", {
+        method: "POST",
+        cookieToken: stafToken,
+        body: {
+          type: "PERBAIKAN",
+          assetId: kpTiAssetId,
+          reason: "Pengajuan aset unit lain harus ditolak",
+        },
+      })
+    );
+    const missingReq = await postRequest(
+      buildTestRequest("/api/requests", {
+        method: "POST",
+        cookieToken: stafToken,
+        body: {
+          type: "PERBAIKAN",
+          assetId: "c_nonexistent_asset_001",
+          reason: "Pengajuan aset fiktif",
+        },
+      })
+    );
+    expect(crossReq.status).toBe(404);
+    expect(missingReq.status).toBe(404);
+    expect(await crossReq.text()).toBe(await missingReq.text());
 
     // STAF_UNIT GET /api/damage-reports returns ONLY KC-BNA reports
     const listDmg = await getDamages(buildTestRequest("/api/damage-reports", { cookieToken: stafToken }));

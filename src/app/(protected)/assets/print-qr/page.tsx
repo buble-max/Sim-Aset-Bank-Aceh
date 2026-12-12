@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { resolveAccessibleUnitIds } from "@/application/assets/unit-scope";
+import { getRequestScope } from "@/application/scope/branch-scope";
 import { getCurrentUser } from "@/infrastructure/auth/session";
 import { prisma } from "@/infrastructure/db/prisma";
 import { generateQrDataUrl } from "@/infrastructure/qr/qr-service";
@@ -21,12 +21,12 @@ export default async function PrintQrPage({
     .map((s) => s.trim())
     .filter(Boolean);
 
-  const accessibleUnits = await resolveAccessibleUnitIds(prisma, user);
+  const { filters } = await getRequestScope(prisma, user);
 
   const assets = await prisma.asset.findMany({
     where: {
+      ...filters.assets,
       ...(ids.length > 0 ? { id: { in: ids } } : {}),
-      ...(accessibleUnits ? { unitId: { in: accessibleUnits } } : {}),
       status: { not: "DIHAPUSKAN" },
     },
     take: 40,

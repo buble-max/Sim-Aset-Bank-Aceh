@@ -1,9 +1,14 @@
+import { NextResponse } from "next/server";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { canPerform, isGlobalRole, type DomainUserRole } from "@/domain/rbac";
 import { isCentralUnitType, type DomainUnitType } from "@/domain/unit-hierarchy";
 
 export const SCOPE_NOT_FOUND_MESSAGE =
   "Data tidak ditemukan atau di luar cakupan akses Anda.";
+
+export function scopeNotFoundResponse(): NextResponse {
+  return NextResponse.json({ error: SCOPE_NOT_FOUND_MESSAGE }, { status: 404 });
+}
 
 export interface ScopeSubject {
   id: string;
@@ -182,6 +187,25 @@ export function isUnitInScope(scope: ResolvedUserScope, unitId: string): boolean
     return true;
   }
   return scope.accessibleUnitIds.includes(unitId);
+}
+
+export async function getRequestScope(
+  prismaClient: PrismaClient,
+  user: ScopeSubject
+): Promise<{ scope: ResolvedUserScope; filters: EntityScopeFilters }> {
+  const scope = await resolveUserScope(prismaClient, user);
+  const filters = buildScopeFilter(scope);
+  return { scope, filters };
+}
+
+export function auditScopeFromUnit(unit: {
+  id: string;
+  parentUnitId: string | null;
+}): { scopeUnitId: string; scopeBranchId: string } {
+  return {
+    scopeUnitId: unit.id,
+    scopeBranchId: unit.parentUnitId ?? unit.id,
+  };
 }
 
 /**

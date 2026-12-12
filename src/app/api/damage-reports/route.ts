@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import { DamageReportStatus, DamageSeverity } from "@prisma/client";
 import { z } from "zod";
-import { resolveAccessibleUnitIds } from "@/application/assets/unit-scope";
-import { canPerform } from "@/domain/rbac";
+import {
+  auditScopeFromUnit,
+  getRequestScope,
+  scopeNotFoundResponse,
+} from "@/application/scope/branch-scope";
 import { getEnv } from "@/infrastructure/config/env";
 import { prisma } from "@/infrastructure/db/prisma";
 import { requireApiAuth } from "@/infrastructure/security/api-guard";
@@ -18,13 +21,13 @@ export async function GET(request: Request) {
   const auth = await requireApiAuth(request);
   if (!auth.ok) return auth.response;
 
-  const accessibleUnits = await resolveAccessibleUnitIds(prisma, auth.user);
+  const { filters } = await getRequestScope(prisma, auth.user);
   const url = new URL(request.url);
   const statusFilter = url.searchParams.get("status")?.trim() || "";
 
   const reports = await prisma.damageReport.findMany({
     where: {
-      ...(accessibleUnits ? { asset: { unitId: { in: accessibleUnits } } } : {}),
+      ...filters.damageReports,
       ...(statusFilter &&
       Object.values(DamageReportStatus).includes(statusFilter as DamageReportStatus)
         ? { status: statusFilter as DamageReportStatus }
@@ -70,28 +73,26 @@ export async function POST(request: Request) {
     );
   }
 
-  const asset = await prisma.asset.findUnique({
-    where: { id: parsed.data.assetId },
-    select: { id: true, assetCode: true, name: true, unitId: true, status: true },
+  const { filters } = await getRequestScope(prisma, auth.user);
+  const asset = await prisma.asset.findFirst({
+    where: { id: parsed.data.assetId, ...filters.assets },
+    select: {
+      id: true,
+      assetCode: true,
+      name: true,
+      unitId: true,
+      status: true,
+      unit: { select: { id: true, parentUnitId: true } },
+    },
   });
   if (!asset) {
-    return NextResponse.json({ error: "Aset tidak ditemukan." }, { status: 404 });
+    return scopeNotFoundResponse();
   }
   if (asset.status === "DIHAPUSKAN") {
     return NextResponse.json(
       { error: "Tidak dapat melaporkan kerusakan pada aset yang sudah dihapuskan." },
       { status: 400 }
     );
-  }
-
-  if (!canPerform(auth.user.role, "ASSET_VIEW_ALL")) {
-    const accessibleUnits = await resolveAccessibleUnitIds(prisma, auth.user);
-    if (accessibleUnits && !accessibleUnits.includes(asset.unitId)) {
-      return NextResponse.json(
-        { error: "Staf Unit hanya dapat melaporkan kerusakan aset pada unit kerjanya sendiri." },
-        { status: 403 }
-      );
-    }
   }
 
   const ip = getClientIp(request.headers, getEnv().TRUST_PROXY);
@@ -123,6 +124,7 @@ export async function POST(request: Request) {
           severity: created.severity,
         },
         ipAddress: ip,
+        ...auditScopeFromUnit(asset.unit),
       },
     });
 

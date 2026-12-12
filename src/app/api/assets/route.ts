@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import { AssetCondition, AssetStatus } from "@prisma/client";
 import { z } from "zod";
+import { expandUnitFilterWithChildren } from "@/application/assets/unit-scope";
 import {
-  expandUnitFilterWithChildren,
-  resolveAccessibleUnitIds,
-} from "@/application/assets/unit-scope";
+  auditScopeFromUnit,
+  getRequestScope,
+  isUnitInScope,
+} from "@/application/scope/branch-scope";
 import { formatAssetCode } from "@/domain/asset-code";
 import { calculateStraightLineDepreciation } from "@/domain/depreciation";
 import { canPerform } from "@/domain/rbac";
@@ -50,21 +52,28 @@ export async function GET(request: Request) {
   const condition = url.searchParams.get("condition")?.trim() || "";
   const status = url.searchParams.get("status")?.trim() || "";
 
-  const accessibleUnits = await resolveAccessibleUnitIds(prisma, auth.user);
+  const { scope, filters } = await getRequestScope(prisma, auth.user);
 
-  let effectiveUnitIds: string[] | undefined;
+  let effectiveUnitWhere = filters.assets;
   if (unitIdFilter) {
     const expanded = await expandUnitFilterWithChildren(prisma, unitIdFilter);
-    effectiveUnitIds = accessibleUnits
-      ? expanded.filter((id) => accessibleUnits.includes(id))
-      : expanded;
-  } else if (accessibleUnits) {
-    effectiveUnitIds = accessibleUnits;
+    if (!scope.isGlobal && scope.accessibleUnitIds) {
+      const intersection = expanded.filter((id) => scope.accessibleUnitIds!.includes(id));
+      if (intersection.length === 0) {
+        return NextResponse.json(
+          { error: "Unit filter berada di luar cakupan cabang/unit Anda." },
+          { status: 403 }
+        );
+      }
+      effectiveUnitWhere = { unitId: { in: intersection } };
+    } else {
+      effectiveUnitWhere = { unitId: { in: expanded } };
+    }
   }
 
   const assets = await prisma.asset.findMany({
     where: {
-      ...(effectiveUnitIds ? { unitId: { in: effectiveUnitIds } } : {}),
+      ...effectiveUnitWhere,
       ...(categoryId ? { categoryId } : {}),
       ...(condition && Object.values(AssetCondition).includes(condition as AssetCondition)
         ? { condition: condition as AssetCondition }
@@ -135,6 +144,14 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { error: "Nilai residu tidak boleh melebihi nilai perolehan." },
       { status: 400 }
+    );
+  }
+
+  const { scope } = await getRequestScope(prisma, auth.user);
+  if (!isUnitInScope(scope, data.unitId)) {
+    return NextResponse.json(
+      { error: "Anda hanya dapat mencatat aset pada cabang dan KCP di bawah cakupan Anda." },
+      { status: 403 }
     );
   }
 
@@ -225,6 +242,7 @@ export async function POST(request: Request) {
           },
         },
         ipAddress: ip,
+        ...auditScopeFromUnit(unit),
       },
     });
 

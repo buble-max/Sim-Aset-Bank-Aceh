@@ -8,13 +8,16 @@ export function StatusBadge({ status }: { status: string }) {
   const isWarning = [
     "RUSAK_RINGAN",
     "MENUNGGU_PERSETUJUAN",
+    "MENUNGGU_PERSETUJUAN_TAHAP_1",
+    "MENUNGGU_PERSETUJUAN_TAHAP_2",
+    "MENUNGGU_AKTIVASI",
     "DALAM_PERBAIKAN",
     "DALAM_PROSES",
     "DIJADWALKAN",
     "DILAPORKAN",
     "DITINDAKLANJUTI",
   ].includes(upper);
-  const isDanger = ["RUSAK_BERAT", "DITOLAK", "DIHAPUSKAN", "DIBATALKAN"].includes(upper);
+  const isDanger = ["RUSAK_BERAT", "DITOLAK", "DIHAPUSKAN", "DIBATALKAN", "NONAKTIF"].includes(upper);
 
   const label = upper.replace(/_/g, " ");
 
@@ -56,9 +59,15 @@ export function StatusBadge({ status }: { status: string }) {
 
 export function RoleBadge({ role }: { role: string }) {
   const labels: Record<string, string> = {
-    ADMIN_ASET: "Admin Aset",
-    STAF_UNIT: "Staf Unit/Cabang",
+    ADMIN_ASET: "Admin Aset Pusat",
+    ADMIN_CABANG: "Admin Cabang",
     KEPALA_BAGIAN: "Kepala Bagian",
+    KEPALA_CABANG: "Kepala Cabang",
+    KEPALA_KCP: "Kepala KCP",
+    KASIE_UMUM: "Kasie Umum",
+    KASIE_OPERASIONAL: "Kasie Operasional",
+    STAF_UNIT: "Staf Unit",
+    STAF_KCP: "Staf KCP",
     AUDITOR: "Auditor Internal",
   };
   return (

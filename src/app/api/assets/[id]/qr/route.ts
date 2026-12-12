@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { resolveAccessibleUnitIds } from "@/application/assets/unit-scope";
+import { getRequestScope, scopeNotFoundResponse } from "@/application/scope/branch-scope";
 import { canPerform } from "@/domain/rbac";
 import { prisma } from "@/infrastructure/db/prisma";
 import { buildQrScanUrl, generateQrDataUrl } from "@/infrastructure/qr/qr-service";
@@ -20,8 +20,10 @@ export async function GET(
   }
 
   const { id } = await context.params;
-  const asset = await prisma.asset.findUnique({
-    where: { id },
+  const { filters } = await getRequestScope(prisma, auth.user);
+
+  const asset = await prisma.asset.findFirst({
+    where: { id, ...filters.assets },
     include: {
       unit: { select: { code: true, name: true } },
       location: { select: { code: true, name: true } },
@@ -29,12 +31,7 @@ export async function GET(
   });
 
   if (!asset) {
-    return NextResponse.json({ error: "Aset tidak ditemukan." }, { status: 404 });
-  }
-
-  const accessibleUnits = await resolveAccessibleUnitIds(prisma, auth.user);
-  if (accessibleUnits && !accessibleUnits.includes(asset.unitId)) {
-    return NextResponse.json({ error: "Akses ditolak untuk unit lain." }, { status: 403 });
+    return scopeNotFoundResponse();
   }
 
   const [qrDataUrl] = await Promise.all([generateQrDataUrl(asset.qrToken)]);

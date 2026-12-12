@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, Printer } from "lucide-react";
-import { resolveAccessibleUnitIds } from "@/application/assets/unit-scope";
+import { getRequestScope } from "@/application/scope/branch-scope";
 import { calculateStraightLineDepreciation } from "@/domain/depreciation";
+import { canPerform } from "@/domain/rbac";
 import { getCurrentUser } from "@/infrastructure/auth/session";
 import { prisma } from "@/infrastructure/db/prisma";
 import { buildQrScanUrl, generateQrDataUrl } from "@/infrastructure/qr/qr-service";
@@ -19,8 +20,9 @@ export default async function AssetDetailPage({
   if (!user) redirect("/login");
 
   const { id } = await params;
-  const asset = await prisma.asset.findUnique({
-    where: { id },
+  const { filters } = await getRequestScope(prisma, user);
+  const asset = await prisma.asset.findFirst({
+    where: { id, ...filters.assets },
     include: {
       category: true,
       unit: true,
@@ -45,11 +47,6 @@ export default async function AssetDetailPage({
   });
 
   if (!asset) notFound();
-
-  const accessibleUnits = await resolveAccessibleUnitIds(prisma, user);
-  if (accessibleUnits && !accessibleUnits.includes(asset.unitId)) {
-    redirect("/assets");
-  }
 
   const dep = calculateStraightLineDepreciation({
     acquisitionDate: asset.acquisitionDate,
@@ -173,7 +170,7 @@ export default async function AssetDetailPage({
             </p>
           </SurfaceCard>
 
-          {user.role === "ADMIN_ASET" && (
+          {canPerform(user.role, "ASSET_EDIT_NON_MUTATION") && (
             <AssetEditForm
               asset={{
                 id: asset.id,

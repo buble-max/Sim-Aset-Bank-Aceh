@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { getRequestScope } from "@/application/scope/branch-scope";
 import { prisma } from "@/infrastructure/db/prisma";
 import { requireApiAuth } from "@/infrastructure/security/api-guard";
 
@@ -31,8 +32,10 @@ export async function GET(request: Request) {
     );
   }
 
+  const { filters } = await getRequestScope(prisma, auth.user);
   const { action, entityType, fromDate, toDate, page, pageSize } = parsed.data;
   const where = {
+    ...filters.auditLogs,
     ...(action ? { action } : {}),
     ...(entityType ? { entityType } : {}),
     ...(fromDate || toDate
@@ -62,6 +65,8 @@ export async function GET(request: Request) {
         notes: true,
         metadata: true,
         ipAddress: true,
+        scopeUnitId: true,
+        scopeBranchId: true,
         createdAt: true,
       },
     }),

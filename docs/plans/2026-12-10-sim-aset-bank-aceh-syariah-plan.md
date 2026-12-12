@@ -517,7 +517,7 @@
 - Modify: `Projek/src/components/layout/app-shell.tsx`, `src/components/ui/primitives.tsx`, `src/components/master/master-client.tsx`, `src/app/(protected)/master/page.tsx`, `src/app/(protected)/audit-logs/page.tsx`
 - Test: `Projek/tests/integration/branch-isolation-admin.test.ts`
 
-- [ ] **Step 1: Tulis tes integrasi gagal `tests/integration/branch-isolation-admin.test.ts` (target `asset_bank_test`)**
+- [x] **Step 1: Tulis tes integrasi gagal `tests/integration/branch-isolation-admin.test.ts` (target `asset_bank_test`)**
   Verifikasi:
   1. Isolasi penuh Cabang A (`KC-BNA` + `KCP-LMN`) vs Cabang B (`KC-LSM` + `KCP-KRU`): aset, detail/QR by ID, daftar & edit user by ID, dashboard, laporan, ekspor PDF/Excel (`?unitId=<KC-LSM>`), lookup, dan `audit_logs` → akses lintas cabang selalu `403` atau absen dari respons.
   2. `ADMIN_CABANG` tidak melihat log `ADMIN_ASET` (Pusat) maupun log Cabang B di `/api/audit-logs`, namun melihat aktivitas pegawai cabang + KCP miliknya sendiri.
@@ -525,16 +525,16 @@
   4. Batas `ADMIN_CABANG`: dapat membuat `STAF_KCP` (`AKTIF`, maks 1 per KCP); ditolak `403` saat mencoba membuat/mengubah `ADMIN_CABANG`, `ADMIN_ASET`, `AUDITOR`, `KASIE_*`, atau mengubah akunnya sendiri.
   5. Seluruh operasi akun tercatat di `audit_logs` dengan `scopeUnitId` dan `scopeBranchId` yang akurat.
 
-- [ ] **Step 2: Jalankan tes untuk verifikasi gagal (Red)**
+- [x] **Step 2: Jalankan tes untuk verifikasi gagal (Red)**
   Run: `bun test tests/integration/branch-isolation-admin.test.ts` → Expected: FAIL.
 
-- [ ] **Step 3: Implementasikan isolasi cabang di seluruh API, manajemen user cabang, audit log scoped, dan pembaruan UI `/master` & `AppShell`**
+- [x] **Step 3: Implementasikan isolasi cabang di seluruh API, manajemen user cabang, audit log scoped, dan pembaruan UI `/master` & `AppShell`**
   Pastikan semua penulis `audit_logs` mengisi `scopeUnitId` & `scopeBranchId`, dan `AppShell` menampilkan menu yang sesuai untuk 10 peran (termasuk tab Pengguna cabang untuk `ADMIN_CABANG` dengan badge status `MENUNGGU AKTIVASI`).
 
-- [ ] **Step 4: Jalankan tes integrasi (berurutan per file) untuk verifikasi lulus (Green)**
+- [x] **Step 4: Jalankan tes integrasi (berurutan per file) untuk verifikasi lulus (Green)**
   Run: `bun test tests/integration/branch-isolation-admin.test.ts`, `master-users-sod.test.ts`, `assets-audit.test.ts`, `reports-export.test.ts` → Expected: PASS.
 
-- [ ] **Step 5: Commit terpisah & Checkpoint Pause (Task 13)**
+- [x] **Step 5: Commit terpisah & Checkpoint Pause (Task 13)**
   Commit `feat(scope): enforce strict branch/KCP isolation, ADMIN_CABANG user governance with pending activation, and branch-scoped audit logs`. **BERHENTI dan laporkan ringkasan Task 13 kepada user sebelum lanjut ke Task 14.**
 
 ---

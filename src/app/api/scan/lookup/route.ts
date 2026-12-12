@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { resolveAccessibleUnitIds } from "@/application/assets/unit-scope";
+import { getRequestScope, scopeNotFoundResponse } from "@/application/scope/branch-scope";
 import { canPerform } from "@/domain/rbac";
 import { prisma } from "@/infrastructure/db/prisma";
 import { requireApiAuth } from "@/infrastructure/security/api-guard";
@@ -16,7 +16,8 @@ const lookupSchema = z.object({
 
 /**
  * Manual asset code lookup fallback for in-app scanner.
- * Strictly requires authentication + CSRF guard to prevent unauthenticated sequential enumeration.
+ * Strictly requires authentication + CSRF guard + centralized branch scope.
+ * Returns identical 404 for non-existent and out-of-scope codes to prevent enumeration.
  */
 export async function POST(request: Request) {
   const auth = await requireApiAuth(request);
@@ -44,21 +45,14 @@ export async function POST(request: Request) {
     );
   }
 
-  const asset = await prisma.asset.findUnique({
-    where: { assetCode: parsed.data.assetCode },
+  const { filters } = await getRequestScope(prisma, auth.user);
+  const asset = await prisma.asset.findFirst({
+    where: { assetCode: parsed.data.assetCode, ...filters.assets },
     select: { id: true, assetCode: true, qrToken: true, unitId: true },
   });
 
   if (!asset) {
-    return NextResponse.json({ error: "Aset dengan kode tersebut tidak ditemukan." }, { status: 404 });
-  }
-
-  const accessibleUnits = await resolveAccessibleUnitIds(prisma, auth.user);
-  if (accessibleUnits && !accessibleUnits.includes(asset.unitId)) {
-    return NextResponse.json(
-      { error: "Anda tidak memiliki izin mengakses aset dari unit lain." },
-      { status: 403 }
-    );
+    return scopeNotFoundResponse();
   }
 
   return NextResponse.json({

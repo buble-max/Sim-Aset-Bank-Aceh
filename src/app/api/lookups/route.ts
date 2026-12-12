@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getRequestScope } from "@/application/scope/branch-scope";
 import { prisma } from "@/infrastructure/db/prisma";
 import { requireApiAuth } from "@/infrastructure/security/api-guard";
 
@@ -6,9 +7,11 @@ export async function GET(request: Request) {
   const auth = await requireApiAuth(request, { permission: "LOOKUP_READ" });
   if (!auth.ok) return auth.response;
 
+  const { filters } = await getRequestScope(prisma, auth.user);
+
   const [units, locations, categories] = await Promise.all([
     prisma.unit.findMany({
-      where: { isActive: true },
+      where: { isActive: true, ...filters.units },
       orderBy: [{ type: "asc" }, { code: "asc" }],
       select: {
         id: true,
@@ -19,7 +22,7 @@ export async function GET(request: Request) {
       },
     }),
     prisma.location.findMany({
-      where: { isActive: true },
+      where: { isActive: true, ...filters.locations },
       orderBy: [{ unitId: "asc" }, { code: "asc" }],
       select: {
         id: true,

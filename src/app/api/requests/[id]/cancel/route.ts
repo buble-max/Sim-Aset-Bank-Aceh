@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { RequestStatus } from "@prisma/client";
 import { z } from "zod";
+import {
+  auditScopeFromUnit,
+  getRequestScope,
+  scopeNotFoundResponse,
+} from "@/application/scope/branch-scope";
 import { validateWorkflowTransition, type DomainRequestStatus } from "@/domain/workflow";
 import { getEnv } from "@/infrastructure/config/env";
 import { prisma } from "@/infrastructure/db/prisma";
@@ -34,12 +39,20 @@ export async function POST(
     return NextResponse.json({ error: "Data pembatalan tidak valid." }, { status: 400 });
   }
 
-  const existing = await prisma.assetRequest.findUnique({
-    where: { id },
-    include: { asset: { select: { assetCode: true } } },
+  const { filters } = await getRequestScope(prisma, auth.user);
+  const existing = await prisma.assetRequest.findFirst({
+    where: { id, ...filters.assetRequests },
+    include: {
+      asset: {
+        select: {
+          assetCode: true,
+          unit: { select: { id: true, parentUnitId: true } },
+        },
+      },
+    },
   });
   if (!existing) {
-    return NextResponse.json({ error: "Pengajuan tidak ditemukan." }, { status: 404 });
+    return scopeNotFoundResponse();
   }
 
   const check = validateWorkflowTransition({
@@ -87,6 +100,7 @@ export async function POST(
             after: { status: RequestStatus.DIBATALKAN },
           },
           ipAddress: ip,
+          ...auditScopeFromUnit(existing.asset.unit),
         },
       });
 

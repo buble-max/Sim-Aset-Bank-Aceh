@@ -532,6 +532,8 @@ export async function runDemoSeed(prisma: PrismaClient): Promise<void> {
         summary: "Inisialisasi data contoh (dummy) SIM Aset PT Bank Aceh Syariah",
         notes: "Bukan data asli bank — khusus pengembangan dan pengujian.",
         metadata: { assetCount: sampleAssets.length },
+        scopeUnitId: kp.id,
+        scopeBranchId: kp.id,
       },
     });
   }

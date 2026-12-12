@@ -1,9 +1,13 @@
 import { NextResponse } from "next/server";
 import { AssetCondition, RequestStatus, RequestType } from "@prisma/client";
 import { z } from "zod";
-import { resolveAccessibleUnitIds } from "@/application/assets/unit-scope";
+import {
+  auditScopeFromUnit,
+  getRequestScope,
+  isUnitInScope,
+  scopeNotFoundResponse,
+} from "@/application/scope/branch-scope";
 import { formatRequestNumber } from "@/domain/asset-code";
-import { canPerform } from "@/domain/rbac";
 import { validateWorkflowTransition } from "@/domain/workflow";
 import { getEnv } from "@/infrastructure/config/env";
 import { prisma } from "@/infrastructure/db/prisma";
@@ -24,21 +28,14 @@ export async function GET(request: Request) {
   const auth = await requireApiAuth(request);
   if (!auth.ok) return auth.response;
 
-  const accessibleUnits = await resolveAccessibleUnitIds(prisma, auth.user);
+  const { filters } = await getRequestScope(prisma, auth.user);
   const url = new URL(request.url);
   const statusFilter = url.searchParams.get("status")?.trim() || "";
   const typeFilter = url.searchParams.get("type")?.trim() || "";
 
   const requests = await prisma.assetRequest.findMany({
     where: {
-      ...(accessibleUnits
-        ? {
-            OR: [
-              { requestedById: auth.user.id },
-              { asset: { unitId: { in: accessibleUnits } } },
-            ],
-          }
-        : {}),
+      ...filters.assetRequests,
       ...(statusFilter && Object.values(RequestStatus).includes(statusFilter as RequestStatus)
         ? { status: statusFilter as RequestStatus }
         : {}),
@@ -108,25 +105,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: decision.reason }, { status: 400 });
   }
 
-  const asset = await prisma.asset.findUnique({ where: { id: data.assetId } });
+  const { scope, filters } = await getRequestScope(prisma, auth.user);
+  const asset = await prisma.asset.findFirst({
+    where: { id: data.assetId, ...filters.assets },
+    include: { unit: { select: { id: true, type: true, parentUnitId: true } } },
+  });
   if (!asset) {
-    return NextResponse.json({ error: "Aset tidak ditemukan." }, { status: 404 });
+    return scopeNotFoundResponse();
   }
   if (asset.status === "DIHAPUSKAN") {
     return NextResponse.json(
       { error: "Tidak dapat membuat pengajuan untuk aset yang sudah dihapuskan." },
       { status: 400 }
     );
-  }
-
-  if (!canPerform(auth.user.role, "ASSET_VIEW_ALL")) {
-    const accessibleUnits = await resolveAccessibleUnitIds(prisma, auth.user);
-    if (accessibleUnits && !accessibleUnits.includes(asset.unitId)) {
-      return NextResponse.json(
-        { error: "Staf Unit hanya dapat mengajukan mutasi/perbaikan/penghapusan untuk aset di unitnya." },
-        { status: 403 }
-      );
-    }
   }
 
   if (data.type === RequestType.MUTASI) {
@@ -138,6 +129,12 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: "Unit tujuan atau lokasi tujuan mutasi tidak valid." },
         { status: 400 }
+      );
+    }
+    if (!scope.isGlobal && auth.user.role === "ADMIN_CABANG" && !isUnitInScope(scope, toUnit.id)) {
+      return NextResponse.json(
+        { error: "Admin Cabang hanya dapat mengajukan mutasi ke unit di dalam cabangnya." },
+        { status: 403 }
       );
     }
   }
@@ -197,6 +194,7 @@ export async function POST(request: Request) {
           status: reqRow.status,
         },
         ipAddress: ip,
+        ...auditScopeFromUnit(asset.unit),
       },
     });
 

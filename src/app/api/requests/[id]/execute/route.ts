@@ -8,6 +8,12 @@ import {
   RequestType,
 } from "@prisma/client";
 import { z } from "zod";
+import {
+  auditScopeFromUnit,
+  getRequestScope,
+  scopeNotFoundResponse,
+} from "@/application/scope/branch-scope";
+import type { DomainUnitType } from "@/domain/unit-hierarchy";
 import { validateWorkflowTransition, type DomainRequestStatus } from "@/domain/workflow";
 import { getEnv } from "@/infrastructure/config/env";
 import { prisma } from "@/infrastructure/db/prisma";
@@ -46,12 +52,17 @@ export async function POST(
     );
   }
 
-  const existing = await prisma.assetRequest.findUnique({
-    where: { id },
-    include: { asset: true },
+  const { filters } = await getRequestScope(prisma, auth.user);
+  const existing = await prisma.assetRequest.findFirst({
+    where: { id, ...filters.assetRequests },
+    include: {
+      asset: {
+        include: { unit: { select: { id: true, type: true, parentUnitId: true } } },
+      },
+    },
   });
   if (!existing) {
-    return NextResponse.json({ error: "Pengajuan tidak ditemukan." }, { status: 404 });
+    return scopeNotFoundResponse();
   }
 
   const check = validateWorkflowTransition({
@@ -59,8 +70,10 @@ export async function POST(
     actorId: auth.user.id,
     actorRole: auth.user.role,
     requestedById: existing.requestedById,
+    stage1ReviewedById: existing.stage1ReviewedById,
     reviewedById: existing.reviewedById,
     currentStatus: existing.status as DomainRequestStatus,
+    assetUnitType: existing.asset.unit.type as DomainUnitType,
     notes: parsed.data.notes,
   });
 
@@ -177,6 +190,7 @@ export async function POST(
             after: { status: RequestStatus.DIEKSEKUSI, executedById: auth.user.id },
           },
           ipAddress: ip,
+          ...auditScopeFromUnit(existing.asset.unit),
         },
       });
 

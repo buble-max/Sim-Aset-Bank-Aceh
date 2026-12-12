@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { UnitType } from "@prisma/client";
 import { z } from "zod";
+import { auditScopeFromUnit } from "@/application/scope/branch-scope";
+import { validateUnitHierarchy, type DomainUnitType } from "@/domain/unit-hierarchy";
 import { getEnv } from "@/infrastructure/config/env";
 import { prisma } from "@/infrastructure/db/prisma";
 import { requireApiAuth } from "@/infrastructure/security/api-guard";
@@ -46,6 +48,22 @@ export async function PATCH(
     return NextResponse.json({ error: "Unit tidak boleh menjadi induk bagi dirinya sendiri." }, { status: 400 });
   }
 
+  const nextType = (parsed.data.type ?? existing.type) as DomainUnitType;
+  const nextParentId =
+    parsed.data.parentUnitId !== undefined ? parsed.data.parentUnitId : existing.parentUnitId;
+  let nextParentType: DomainUnitType | null = null;
+  if (nextParentId) {
+    const parent = await prisma.unit.findUnique({ where: { id: nextParentId } });
+    if (!parent) {
+      return NextResponse.json({ error: "Unit induk tidak ditemukan." }, { status: 404 });
+    }
+    nextParentType = parent.type as DomainUnitType;
+  }
+  const hierarchy = validateUnitHierarchy({ type: nextType, parentUnitType: nextParentType });
+  if (!hierarchy.valid) {
+    return NextResponse.json({ error: hierarchy.reason }, { status: 400 });
+  }
+
   const ip = getClientIp(request.headers, getEnv().TRUST_PROXY);
   const unit = await prisma.$transaction(async (tx) => {
     const updated = await tx.unit.update({
@@ -65,6 +83,7 @@ export async function PATCH(
           after: { name: updated.name, type: updated.type, isActive: updated.isActive },
         },
         ipAddress: ip,
+        ...auditScopeFromUnit(updated),
       },
     });
     return updated;
