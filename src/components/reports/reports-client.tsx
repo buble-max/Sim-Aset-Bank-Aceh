@@ -201,31 +201,39 @@ export function ReportsClient({
     return p;
   }, [type, subType, unitId, categoryId, asOfDate, fromDate, toDate]);
 
-  const loadReport = useCallback(async () => {
+  useEffect(() => {
+    const controller = new AbortController();
     setLoading(true);
     setError(null);
-    try {
-      const params = buildFilterParams();
-      params.set("page", String(page));
-      params.set("pageSize", String(pageSize));
-      const res = await fetch(`/api/reports?${params.toString()}`);
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error ?? "Gagal memuat laporan.");
-        setReport(null);
-        return;
-      }
-      setReport(data);
-    } catch {
-      setError("Gagal menghubungi server.");
-    } finally {
-      setLoading(false);
-    }
-  }, [buildFilterParams, page, pageSize]);
+    const params = buildFilterParams();
+    params.set("page", String(page));
+    params.set("pageSize", String(pageSize));
 
-  useEffect(() => {
-    void loadReport();
-  }, [loadReport]);
+    void fetch(`/api/reports?${params.toString()}`, { signal: controller.signal })
+      .then(async (res) => {
+        const data = await res.json();
+        if (controller.signal.aborted) return;
+        if (!res.ok) {
+          setError(data.error ?? "Gagal memuat laporan.");
+          setReport(null);
+          return;
+        }
+        setReport(data);
+      })
+      .catch((err) => {
+        if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
+          return;
+        }
+        setError("Gagal menghubungi server.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [buildFilterParams, page, pageSize]);
 
   // Export ALWAYS uses full filtered dataset (no page/pageSize) -> PDF & Excel unchanged
   function getExportUrl(format: "pdf" | "xlsx") {

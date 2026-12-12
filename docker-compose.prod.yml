@@ -1,0 +1,49 @@
+# ==============================================================================
+# Docker Compose Produksi — Server Kecil (Debian, Intel Celeron, RAM ~1.8 GiB)
+# Catatan:
+#   - JANGAN build image di server; build di laptop/CI lalu push ke registry atau
+#     transfer dengan `docker save | gzip` -> `docker load`.
+#   - Port aplikasi hanya di-bind ke 127.0.0.1:3000 (TIDAK terbuka ke internet).
+#     Akses publik wajib lewat reverse proxy HTTPS (Dokploy/Traefik, Nginx/Caddy,
+#     atau Cloudflare Tunnel).
+# ==============================================================================
+
+services:
+  sim-aset:
+    image: ${SIM_ASET_IMAGE:-sim-aset-bank-aceh:latest}
+    container_name: sim-aset-app
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: "0.0.0.0"
+      UPLOAD_DIR: /app/storage/asset-photos
+      NODE_OPTIONS: "--max-old-space-size=512"
+    ports:
+      # Bind hanya ke loopback agar tidak terbuka langsung ke internet publik.
+      # Hapus blok `ports:` ini bila aplikasi terhubung langsung lewat jaringan internal Dokploy/Traefik.
+      - "127.0.0.1:3000:3000"
+    volumes:
+      # Wajib direktori persisten di host (di luar container).
+      # Siapkan di host: sudo mkdir -p /var/lib/sim-aset/asset-photos && sudo chown -R 1001:1001 /var/lib/sim-aset/asset-photos
+      - /var/lib/sim-aset/asset-photos:/app/storage/asset-photos
+    # Batas memori eksplisit agar tidak memicu OOM pada server RAM ~1.8 GiB
+    mem_limit: 768m
+    memswap_limit: 1024m
+    cpus: 1.5
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    # Contoh label jika menggunakan Dokploy / Traefik pada jaringan `dokploy-network`:
+    # labels:
+    #   - "traefik.enable=true"
+    #   - "traefik.http.routers.sim-aset.rule=Host(`aset.contoh-bank.id`)"
+    #   - "traefik.http.routers.sim-aset.entrypoints=websecure"
+    #   - "traefik.http.routers.sim-aset.tls.certresolver=letsencrypt"
+    #   - "traefik.http.services.sim-aset.loadbalancer.server.port=3000"

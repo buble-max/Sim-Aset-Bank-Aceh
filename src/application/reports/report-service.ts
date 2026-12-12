@@ -14,7 +14,9 @@ export type ReportType =
   | "mutation_maintenance"
   | "depreciation";
 
-export const MAX_EXPORT_ROWS = 5000;
+export const MAX_PDF_EXPORT_ROWS = 1000;
+export const MAX_EXCEL_EXPORT_ROWS = 2000;
+export const MAX_EXPORT_ROWS = MAX_EXCEL_EXPORT_ROWS;
 
 export interface ReportFilter {
   type: ReportType;
@@ -74,11 +76,12 @@ export async function generateReport(
   prismaClient: PrismaClient,
   user: AuthenticatedUser,
   filter: ReportFilter,
-  options: { enforceExportLimit?: boolean; paginate?: boolean } = {}
+  options: { enforceExportLimit?: boolean; maxExportRows?: number; paginate?: boolean } = {}
 ): Promise<ReportPayload> {
   const effectiveUnits = await resolveEffectiveUnits(prismaClient, user, filter.unitId);
   const generatedAt = new Date().toISOString();
   const asOfDate = filter.asOfDate ?? generatedAt.slice(0, 10);
+  const effectiveMaxExportRows = options.maxExportRows ?? MAX_EXPORT_ROWS;
   const shouldPaginate = Boolean(options.paginate) && !options.enforceExportLimit;
   const page = Math.max(1, filter.page ?? 1);
   const pageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, filter.pageSize ?? 50));
@@ -104,7 +107,7 @@ export async function generateReport(
   if (filter.subType && filter.subType !== "all") filtersApplied.subType = filter.subType;
   if (filter.type === "depreciation") filtersApplied.asOfDate = asOfDate;
 
-  const limitTake = options.enforceExportLimit ? MAX_EXPORT_ROWS + 1 : undefined;
+  const limitTake = options.enforceExportLimit ? effectiveMaxExportRows + 1 : undefined;
 
   if (filter.type === "assets_by_unit") {
     const assets = await prismaClient.asset.findMany({
@@ -135,9 +138,9 @@ export async function generateReport(
       },
     });
 
-    if (options.enforceExportLimit && assets.length > MAX_EXPORT_ROWS) {
+    if (options.enforceExportLimit && assets.length > effectiveMaxExportRows) {
       throw new ReportAccessError(
-        `Jumlah baris melebihi batas ekspor (${MAX_EXPORT_ROWS} baris). Persempit filter laporan.`,
+        `Jumlah baris melebihi batas ekspor (${effectiveMaxExportRows} baris). Persempit filter laporan.`,
         400
       );
     }
@@ -388,9 +391,9 @@ export async function generateReport(
           : [...mutationRows, ...maintenanceRows]
     ).sort((a, b) => String(b.date).localeCompare(String(a.date)));
 
-    if (options.enforceExportLimit && filteredRows.length > MAX_EXPORT_ROWS) {
+    if (options.enforceExportLimit && filteredRows.length > effectiveMaxExportRows) {
       throw new ReportAccessError(
-        `Jumlah baris melebihi batas ekspor (${MAX_EXPORT_ROWS} baris). Persempit rentang tanggal.`,
+        `Jumlah baris melebihi batas ekspor (${effectiveMaxExportRows} baris). Persempit rentang tanggal.`,
         400
       );
     }
@@ -447,9 +450,9 @@ export async function generateReport(
     },
   });
 
-  if (options.enforceExportLimit && assets.length > MAX_EXPORT_ROWS) {
+  if (options.enforceExportLimit && assets.length > effectiveMaxExportRows) {
     throw new ReportAccessError(
-      `Jumlah baris melebihi batas ekspor (${MAX_EXPORT_ROWS} baris). Persempit filter laporan.`,
+      `Jumlah baris melebihi batas ekspor (${effectiveMaxExportRows} baris). Persempit filter laporan.`,
       400
     );
   }

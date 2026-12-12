@@ -639,7 +639,7 @@
 - [x] **Step 2: Bangun `PageContainer`, `PageHeader`, `SummaryStatGrid`, `PaginationBar`, seragamkan `/assets` & `/reports`, dan terapkan responsif otomatis (a–g) tanpa mengubah desain desktop**
   Pastikan: mobile-first breakpoint fluid (`sm`/`md`/`lg`/`xl`), safe-area HP, drawer keyboard+`Esc`+tap luar, tabel tidak menggeser halaman (`scrollWidth <= clientWidth`), susunan 1 kol HP / 2 kol tablet / penuh desktop, target sentuh ≥44×44px, font input ≥16px di HP (anti auto-zoom iOS), optimasi `/scan` & `/scan/[qrToken]` di HP, serta `@media print` & ekspor PDF/Excel tidak berubah.
 
-- [ ] **Step 3: Perbarui matriks keamanan rute (`security-route-matrix.test.ts`) dan tulis Playwright E2E (`v2-branch-kcp-layout.spec.ts` & `responsive-matrix.spec.ts`)**
+- [x] **Step 3: Perbarui matriks keamanan rute (`security-route-matrix.test.ts`) dan tulis Playwright E2E (`v2-branch-kcp-layout.spec.ts` & `responsive-matrix.spec.ts`)**
   E2E memverifikasi:
   1. Matriks 5 viewport (**`360×640`**, **`390×844`**, **`768×1024`**, **`1366×768`**, **`1920×1080`**) pada semua halaman utama (`/login`, `/`, `/assets`, `/assets/[id]`, `/requests`, `/maintenance`, `/reports`, `/master`, `/audit-logs`, `/scan`, `/scan/[qrToken]`): tidak ada horizontal scroll halaman (`scrollWidth <= clientWidth`), menu navigasi/drawer dapat dibuka & ditutup (`Esc` / tap luar), aksi utama tiap halaman dapat diklik.
   2. Perbandingan screenshot desktop (`1366×768` & `1920×1080`) pasca-perubahan terhadap baseline (memastikan tampilan desktop tidak berubah selain perbaikan layout panjang `/assets` & `/reports`).
@@ -648,7 +648,7 @@
   5. Alur persetujuan KCP 2 tahap (`STAF_KCP` → `KEPALA_KCP` → antrean `KASIE_UMUM` menampilkan nama Kepala KCP & Staf KCP → eksekusi `ADMIN_CABANG`).
   6. Unggah foto aset & tampilan foto (serta placeholder pada aset tanpa foto) di `/scan/[qrToken]` publik tanpa membocorkan data sensitif.
 
-- [ ] **Step 4: Jalankan seluruh suite verifikasi akhir (`typecheck`, `build`, unit, seluruh integrasi berurutan, dan seluruh E2E Playwright pada `asset_bank_test`) + review akhir terhadap dokumen desain & checklist deployment di README**
+- [x] **Step 4: Jalankan seluruh suite verifikasi akhir (`typecheck`, `build`, unit, seluruh integrasi berurutan, dan seluruh E2E Playwright pada `asset_bank_test`) + review akhir terhadap dokumen desain & checklist deployment di README**
   Run:
   - `bun run typecheck` & `bun run build`
   - `bun test tests/unit`
@@ -656,5 +656,5 @@
   - `bun run test:e2e`
   Expected: 100% PASS, zero error.
 
-- [ ] **Step 5: Commit terpisah & Laporan Checkpoint Task 16**
+- [x] **Step 5: Commit terpisah & Laporan Checkpoint Task 16**
   Commit `feat(ui): unify assets/reports layout, add automatic responsive layout across 5 viewports, expand multi-branch/KCP seed with synthetic photos, and add v2 E2E suite`.

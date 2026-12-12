@@ -1,0 +1,16 @@
+# Exclude secrets, local build outputs, tests, and local uploads from Docker build context
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+!.env.production.example
+node_modules
+.next
+storage
+tests
+docs
+playwright-report
+test-results
+*.log
+*.dump

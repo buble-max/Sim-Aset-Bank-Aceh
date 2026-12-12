@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { resolveAuditScope } from "@/application/scope/branch-scope";
 import {
   generateReport,
+  MAX_EXCEL_EXPORT_ROWS,
+  MAX_PDF_EXPORT_ROWS,
   ReportAccessError,
   type ReportType,
 } from "@/application/reports/report-service";
@@ -15,24 +17,48 @@ import { getClientIp } from "@/infrastructure/security/client-ip";
 import { consumeRateLimit } from "@/infrastructure/security/rate-limit";
 
 const EXPORT_LIMIT_PER_MIN = 15;
+const EXPORT_LIMIT_PER_IP_MIN = 30;
 const EXPORT_WINDOW_MS = 60 * 1000;
 
 export async function GET(request: Request) {
   const auth = await requireApiAuth(request, { permission: "REPORT_EXPORT" });
   if (!auth.ok) return auth.response;
 
-  const rate = consumeRateLimit(
+  const ip = getClientIp(request.headers, getEnv().TRUST_PROXY);
+  const userRate = consumeRateLimit(
     "report_export",
     auth.user.id,
     EXPORT_LIMIT_PER_MIN,
     EXPORT_WINDOW_MS
   );
-  if (!rate.allowed) {
+  if (!userRate.allowed) {
     return NextResponse.json(
       { error: "Batas frekuensi ekspor laporan tercapai. Tunggu sebentar lalu coba lagi." },
       {
         status: 429,
-        headers: { "Retry-After": String(rate.retryAfterSeconds) },
+        headers: {
+          "Retry-After": String(userRate.retryAfterSeconds),
+          "Cache-Control": "no-store",
+        },
+      }
+    );
+  }
+
+  const ipRate = consumeRateLimit(
+    "report_export_ip",
+    ip,
+    EXPORT_LIMIT_PER_IP_MIN,
+    EXPORT_WINDOW_MS
+  );
+  if (!ipRate.allowed) {
+    return NextResponse.json(
+      { error: "Batas frekuensi ekspor laporan dari jaringan ini tercapai. Tunggu sebentar." },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": String(ipRate.retryAfterSeconds),
+          "Cache-Control": "no-store",
+        },
       }
     );
   }
@@ -55,15 +81,15 @@ export async function GET(request: Request) {
   }
 
   try {
+    const maxExportRows = format === "pdf" ? MAX_PDF_EXPORT_ROWS : MAX_EXCEL_EXPORT_ROWS;
     const report = await generateReport(
       prisma,
       auth.user,
       { ...parsed.data, type: parsed.data.type as ReportType },
-      { enforceExportLimit: true }
+      { enforceExportLimit: true, maxExportRows }
     );
 
     const printedBy = `${auth.user.name} (${auth.user.nip})`;
-    const ip = getClientIp(request.headers, getEnv().TRUST_PROXY);
 
     // Record every export in append-only audit_logs with branch/unit scope
     const auditScope = await resolveAuditScope(prisma, auth.user.unitId);

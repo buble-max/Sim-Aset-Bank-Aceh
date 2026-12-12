@@ -319,5 +319,38 @@ describe("Task 9 — Dashboard, 4 Reports, PDF/Excel Export (Formula-Safe + Audi
       })
     );
     expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get("retry-after"))).toBeGreaterThan(0);
+
+    // 6. Export row cap enforcement (PDF=1000, Excel=2000) protects low-RAM servers
+    const {
+      generateReport,
+      MAX_EXCEL_EXPORT_ROWS,
+      MAX_PDF_EXPORT_ROWS,
+    } = await import("@/application/reports/report-service");
+    expect(MAX_PDF_EXPORT_ROWS).toBe(1000);
+    expect(MAX_EXCEL_EXPORT_ROWS).toBe(2000);
+
+    const adminUser = await prisma.user.findUniqueOrThrow({
+      where: { email: "admin@demo.bankaceh.local" },
+      include: { unit: { select: { code: true, name: true, type: true } } },
+    });
+    await expect(
+      generateReport(
+        prisma,
+        {
+          id: adminUser.id,
+          nip: adminUser.nip,
+          name: adminUser.name,
+          email: adminUser.email,
+          role: adminUser.role,
+          unitId: adminUser.unitId,
+          unitCode: adminUser.unit.code,
+          unitName: adminUser.unit.name,
+          unitType: adminUser.unit.type,
+        },
+        { type: "assets_by_unit" },
+        { enforceExportLimit: true, maxExportRows: 5 }
+      )
+    ).rejects.toThrow(/melebihi batas ekspor \(5 baris\)/i);
   }, 45_000);
 });

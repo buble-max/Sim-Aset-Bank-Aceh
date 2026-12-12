@@ -410,4 +410,37 @@ Tabel penentuan penyetuju & eksekutor berdasarkan lokasi aset, pengaju, dan jeni
   - Batas hak `ADMIN_CABANG` & siklus `MENUNGGU_AKTIVASI` oleh Admin Pusat.
   - Alur persetujuan 2-tahap KCP (`STAF_KCP` → `KEPALA_KCP` → `KASIE_UMUM` cabang + informasi Kepala KCP & Staf KCP → `ADMIN_CABANG` eksekusi) serta 1-tahap Kasie (kerusakan/pemeliharaan Cabang & Pusat) vs Kepala (Mutasi & Penghapusan).
   - Unggah foto (magic bytes, tolak SVG, batas 2 MB, hapus EXIF/GPS, rate limit route foto scan, placeholder, privasi 5 field + foto).
-  - E2E Playwright mencakup responsivitas layout `1366×768` dan layar HP `375×812` pada `/assets` & `/reports`, isolasi antarcabang, workflow KCP 2-tahap, batas `ADMIN_CABANG`, dan foto aset pada `/scan/[qrToken]`.
+  - E2E Playwright mencakup responsivitas layout 5 viewport (`360×640`, `390×844`, `768×1024`, `1366×768`, `1920×1080`), isolasi antarcabang, workflow KCP 2-tahap, pergantian pejabat + aktivasi akun, dan foto aset pada `/scan/[qrToken]` di HP.
+
+---
+
+## 12. Review Akhir Implementasi vs Desain (Keamanan, Segregation of Duties, Perbedaan, & Batasan)
+
+Review menyeluruh dilakukan setelah seluruh Task 1–16 selesai dan diverifikasi pada `asset_bank_test`.
+
+### 12.1 Verifikasi Kepatuhan Keamanan & Segregation of Duties
+- **Isolasi Antarcabang Terpusat & Anti-IDOR:** Seluruh query/repository API & halaman SSR menggunakan satu resolver tunggal (`src/application/scope/branch-scope.ts`: `getRequestScope`, `buildScopeFilter`, `resolveScopedUnitFilter`, `scopeNotFoundResponse`). Akses langsung lintas cabang via ID, query filter, maupun ekspor diblokir dan teruji otomatis.
+- **Pemisahan Tugas (SoD) & Constraint DB:**
+  - `chk_asset_requests_reviewer_not_requester`, `chk_asset_requests_executor_not_reviewer`, `chk_asset_requests_stage1_not_requester`, `chk_asset_requests_stage2_not_stage1`, `chk_asset_requests_executor_not_stage1`, `chk_users_activator_not_creator`, dan `chk_maintenance_perbaikan_requires_request` aktif di PostgreSQL.
+  - Partial unique index hanya untuk status aktif (`uq_users_one_active_admin_cabang_per_unit`, `uq_users_one_active_kepala_cabang_per_unit`, `uq_users_one_active_kepala_kcp_per_unit`, `uq_users_one_active_staf_kcp_per_unit`) memungkinkan pergantian pejabat tanpa kekosongan melalui status `MENUNGGU_AKTIVASI` + transisi atomik saat aktivasi (`USER_ACTIVATED`).
+- **Role DB Terbatas & `audit_logs` Append-Only:** Aplikasi berjalan dengan `asset_bank_app` (non-owner, tanpa `DELETE`/`TRUNCATE`/DDL; `audit_logs` hanya `SELECT`/`INSERT` + 2 trigger `BEFORE UPDATE OR DELETE` & `BEFORE TRUNCATE`). Log lama dengan `scope_branch_id IS NULL` hanya terlihat oleh peran pusat global (`ADMIN_ASET`, `KEPALA_BAGIAN`, `AUDITOR`).
+- **CSRF, Sesi, & Konkurensi:** Semua endpoint mutasi JSON memvalidasi `Origin`/`Host` + `Content-Type: application/json` (`POST /api/assets/[id]/photo` memvalidasi `Origin`/`Host` + `multipart/form-data`, menolak non-multipart dengan `415`). Sesi dicabut via `UPDATE revoked_at`. Transisi status workflow memakai CAS atomik (`UPDATE ... WHERE id = ? AND status = ?`, mengembalikan `409 Conflict` saat balapan).
+- **Keamanan Foto Aset & Scan QR Publik:** Pembatasan body `<= 2 MB` langsung di level stream sebelum buffering memori (`413`), *magic bytes* ketat JPEG/PNG/WebP (tolak SVG/ekstensi palsu/corrupt/`>25 MP` bomb dengan pesan error seragam), re-encode `sharp` ke WebP tanpa EXIF/GPS, penyimpanan privat `UPLOAD_DIR` di luar `public/` dengan kunci acak 32-hex + anti path traversal + hapus file lama saat ganti foto, dan penyajian publik berbasis `qrToken` dengan rate limit `30/menit/IP`.
+
+### 12.2 Perbedaan Desain Awal vs Implementasi Aktual (Termasuk Pembatasan yang Disengaja)
+1. **Status HTTP Anti-Enumerasi Lintas Cabang (`404` vs `403`):**
+   - Beberapa bagian desain awal menyebut `403 Forbidden` untuk akses ID lintas cabang; pada implementasi akhir, **seluruh endpoint berbasis ID langsung** (`/api/assets/[id]`, `/api/assets/[id]/qr`, `/api/assets/[id]/photo`, `/api/master/users/[id]`, `/api/requests/[id]/*`, `/api/damage-reports/[id]/verify`, `/api/maintenance/[id]`, dan halaman SSR `/assets/[id]`) **sengaja mengembalikan `404` dengan payload identik** antara "ID tidak ada" dan "ID di luar scope cabang" untuk mencegah enumerasi/tebakan ID. Sementara itu, **filter query/ekspor berbasis `unitId`** (`/api/assets?unitId=...`, `/api/reports?unitId=...`, `/api/reports/export?unitId=...`) mengembalikan **`403` dengan payload identik** antara unit tidak ada dan unit di luar scope.
+2. **Batas Ekspor Baris Disesuaikan untuk Server RAM Terbatas:**
+   - Pada implementasi Fase 1 batas ekspor sempat disetel `5000` baris; pada penutup Tahap 16C batas diperketat menjadi **`1000` baris untuk PDF** (`MAX_PDF_EXPORT_ROWS`) dan **`2000` baris untuk Excel** (`MAX_EXCEL_EXPORT_ROWS`), disertai rate limit ganda (`15 ekspor/menit` per user dan `30 ekspor/menit` per IP) agar aman pada server Debian berspesifikasi kecil (Intel Celeron, RAM ~1,8 GiB).
+3. **Paginasi Sisi Server pada Daftar Utama (`max pageSize = 100`):**
+   - `GET /api/assets`, `GET /api/requests`, `GET /api/reports`, dan `GET /api/audit-logs` menerapkan paginasi sisi server dengan batas maksimum `pageSize = 100` (`400 Bad Request` bila `> 100`), sementara `GET /api/reports/export` tetap mengekspor seluruh dataset terfilter (hingga batas cap ekspor).
+4. **Pembatasan Media yang Disengaja:**
+   - Unggah media dibatasi khusus untuk foto profil aset (1 foto WebP per aset). Lampiran bebas pada laporan kerusakan atau pengajuan tetap tidak disediakan untuk menjaga permukaan serangan unggahan tetap minimal.
+5. **Output Next.js Standalone untuk Deployment Docker:**
+   - `next.config.ts` mengaktifkan `output: "standalone"` bersama `serverExternalPackages: ["sharp"]` agar image Docker produksi ringan dan dapat di-build di luar server target.
+
+### 12.3 Batasan yang Diketahui (*Known Limitations*)
+1. **Ketergantungan Tahap 2 KCP pada Jabatan `KASIE_UMUM` Cabang Induk:** Persetujuan Tahap 2 untuk laporan kerusakan dan permintaan pemeliharaan dari KCP hanya dapat dilakukan oleh `KASIE_UMUM` cabang induk. Karena skema mengizinkan lebih dari satu akun `KASIE_UMUM` pada cabang yang sama, operasional produksi disarankan memastikan prosedur pelimpahan/akun `KASIE_UMUM` pengganti bila pejabat utama sedang cuti atau berhalangan.
+2. **Rate Limiter Berbasis Memori Proses (Single Instance):** Rate limiting login (`5/15 menit`), scan QR & foto publik (`30/menit/IP`), unggah foto (`20/menit/user`), dan ekspor (`15/menit/user`, `30/menit/IP`) tersimpan di memori proses Node.js, sehingga hanya berlaku akurat untuk **deployment satu instance/container**. Bila suatu saat diskalakan ke multi-instance, pindahkan state rate limit ke Redis atau terapkan pula batas pada reverse proxy/Cloudflare.
+3. **Verifikasi Kamera Scanner QR di HP Nyata:** Pemindaian kamera in-app (`html5-qrcode`) memerlukan origin HTTPS asli dan verifikasi manual pada perangkat HP (iOS Safari & Android Chrome) setelah deployment HTTPS; cadangan input kode aset manual selalu tersedia bagi pegawai terautentikasi.
+4. **Ruang Lingkup Integrasi:** Aplikasi tidak terintegrasi langsung dengan sistem *core banking* maupun buku besar akuntansi (*General Ledger*).

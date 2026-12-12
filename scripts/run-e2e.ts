@@ -1,4 +1,7 @@
 import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { assertE2eUsesTestDatabase } from "../tests/e2e/e2e-db-guard";
 import { resetTestDatabase } from "../tests/helpers/test-db";
 import { runDemoSeed } from "../prisma/seed";
@@ -25,6 +28,7 @@ async function waitForServer(url: string, timeoutMs = 45_000): Promise<void> {
 async function main() {
   const testUrl = process.env.TEST_DATABASE_URL?.trim();
   const testMigrationUrl = process.env.TEST_MIGRATION_DATABASE_URL?.trim();
+  const tempUploadDir = mkdtempSync(path.join(tmpdir(), "sim-aset-e2e-photos-"));
 
   // Build isolated E2E environment strictly pinned to asset_bank_test
   const e2eEnv: Record<string, string | undefined> = {
@@ -38,19 +42,21 @@ async function main() {
     E2E_BASE_URL,
     TRUST_PROXY: "false",
     NODE_ENV: "development",
+    UPLOAD_DIR: tempUploadDir,
   };
 
   // Validate guard before touching DB or starting Next.js
   assertE2eUsesTestDatabase(e2eEnv);
 
-  // Also ensure current process uses asset_bank_test for seeding
+  // Also ensure current process uses asset_bank_test & isolated temp UPLOAD_DIR for seeding
   process.env.USE_TEST_DB = "true";
   process.env.DATABASE_URL = testUrl;
+  process.env.UPLOAD_DIR = tempUploadDir;
 
-  console.log("[e2e] Resetting and seeding asset_bank_test...");
+  console.log("[e2e] Resetting and seeding asset_bank_test (with synthetic photos)...");
   await resetTestDatabase();
   const { prisma } = await import("../src/infrastructure/db/prisma");
-  await runDemoSeed(prisma);
+  await runDemoSeed(prisma, { seedSamplePhotos: true });
   await prisma.$disconnect();
 
   console.log(`[e2e] Starting Next.js server on ${E2E_BASE_URL} (USE_TEST_DB=true)...`);
@@ -93,6 +99,7 @@ async function main() {
     } else {
       server.kill("SIGTERM");
     }
+    rmSync(tempUploadDir, { recursive: true, force: true });
   }
 }
 
