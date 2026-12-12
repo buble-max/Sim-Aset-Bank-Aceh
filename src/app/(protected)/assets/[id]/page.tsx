@@ -8,6 +8,7 @@ import { getCurrentUser } from "@/infrastructure/auth/session";
 import { prisma } from "@/infrastructure/db/prisma";
 import { buildQrScanUrl, generateQrDataUrl } from "@/infrastructure/qr/qr-service";
 import { StatusBadge, SurfaceCard } from "@/components/ui/primitives";
+import { PageContainer, PageHeader } from "@/components/layout/page-header";
 import { AssetEditForm } from "@/components/assets/asset-edit-form";
 import { AssetPhotoCard } from "@/components/assets/asset-photo-card";
 import { formatDateId, formatRupiah } from "@/lib/utils";
@@ -61,34 +62,37 @@ export default async function AssetDetailPage({
   const scanUrl = buildQrScanUrl(asset.qrToken);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <Link
-            href="/assets"
-            className="inline-flex items-center gap-1 text-xs font-medium text-[#006B3F] hover:underline"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Kembali ke Daftar Aset</span>
-          </Link>
-          <div className="mt-2 flex flex-wrap items-center gap-2.5">
-            <span className="rounded bg-emerald-50 px-2 py-0.5 font-mono text-xs font-semibold text-[#006B3F]">
-              {asset.assetCode}
-            </span>
-            <StatusBadge status={asset.condition} />
-            <StatusBadge status={asset.status} />
+    <PageContainer maxWidth="6xl">
+      <PageHeader
+        title={asset.name}
+        eyebrow={
+          <div>
+            <Link
+              href="/assets"
+              className="inline-flex min-h-11 items-center gap-1 text-xs font-medium text-[#006B3F] hover:underline sm:min-h-0"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Kembali ke Daftar Aset</span>
+            </Link>
+            <div className="mt-2 flex flex-wrap items-center gap-2.5">
+              <span className="rounded bg-emerald-50 px-2 py-0.5 font-mono text-xs font-semibold text-[#006B3F]">
+                {asset.assetCode}
+              </span>
+              <StatusBadge status={asset.condition} />
+              <StatusBadge status={asset.status} />
+            </div>
           </div>
-          <h1 className="mt-2 text-2xl font-bold text-slate-900">{asset.name}</h1>
-        </div>
-
-        <Link
-          href={`/assets/print-qr?ids=${asset.id}`}
-          className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#006B3F] px-4 py-2 text-sm font-semibold text-white hover:bg-[#005230]"
-        >
-          <Printer className="h-4 w-4" aria-hidden="true" />
-          <span>Cetak Stiker QR</span>
-        </Link>
-      </div>
+        }
+        actions={
+          <Link
+            href={`/assets/print-qr?ids=${asset.id}`}
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#006B3F] px-4 py-2 text-sm font-semibold text-white hover:bg-[#005230] sm:min-h-10"
+          >
+            <Printer className="h-4 w-4" aria-hidden="true" />
+            <span>Cetak Stiker QR</span>
+          </Link>
+        }
+      />
 
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Core Info + Depreciation */}
@@ -272,6 +276,6 @@ export default async function AssetDetailPage({
           </SurfaceCard>
         </div>
       </div>
-    </div>
+    </PageContainer>
   );
 }

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/infrastructure/auth/session";
+import { PageContainer, PageHeader } from "@/components/layout/page-header";
 import { DashboardClient } from "@/components/dashboard/dashboard-client";
 
 export default async function DashboardPage() {
@@ -7,16 +8,16 @@ export default async function DashboardPage() {
   if (!user) redirect("/login");
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Dasbor Manajemen Aset</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          {user.role === "STAF_UNIT"
+    <PageContainer>
+      <PageHeader
+        title="Dasbor Manajemen Aset"
+        description={
+          user.role === "STAF_UNIT"
             ? `Ringkasan aset dan aktivitas pada cakupan unit ${user.unitName} (${user.unitCode}).`
-            : "Ringkasan terintegrasi aset PT Bank Aceh Syariah, nilai buku garis lurus, dan status persetujuan."}
-        </p>
-      </div>
+            : "Ringkasan terintegrasi aset PT Bank Aceh Syariah, nilai buku garis lurus, dan status persetujuan."
+        }
+      />
       <DashboardClient />
-    </div>
+    </PageContainer>
   );
 }

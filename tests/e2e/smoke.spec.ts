@@ -36,13 +36,13 @@ test.describe("SIM Aset Bank Aceh Syariah — E2E Critical Flows (asset_bank_tes
     await stafPage.goto("/requests");
     await stafPage.getByRole("button", { name: /Buat Pengajuan/i }).click();
     await stafPage.locator("#req-type").selectOption("MUTASI");
-    // Choose first available KC-BNA asset
-    await stafPage.locator("#req-unit").selectOption({ label: "KP-UMUM — Bagian Umum & Logistik" });
+    // Choose destination unit inside KC-BNA scope (KCP-LMN)
+    await stafPage.locator("#req-unit").selectOption({ label: "KCP-LMN — KCP Lamnyong (Dummy)" });
     await stafPage.locator("#req-holder").fill(newHolder);
     await stafPage.locator("#req-reason").fill(uniqueReason);
-    await stafPage.getByRole("button", { name: /Kirim ke Kepala Bagian/i }).click();
+    await stafPage.getByRole("button", { name: /Kirim Pengajuan/i }).click();
 
-    await expect(stafPage.getByRole("status")).toContainText(/berhasil dikirim ke Kepala Bagian/i);
+    await expect(stafPage.getByRole("status")).toContainText(/berhasil dikirim/i);
     await expect(stafPage.getByText(uniqueReason)).toBeVisible();
 
     // Retrieve the created request ID via authenticated API so we can also test self-approval rejection
@@ -66,22 +66,22 @@ test.describe("SIM Aset Bank Aceh Syariah — E2E Critical Flows (asset_bank_tes
     expect(stafSelfApprove.status()).toBe(403);
     await stafContext.close();
 
-    // --- Stage 2: KEPALA_BAGIAN logs in, approves the request ---
+    // --- Stage 2: KEPALA_CABANG KC-BNA logs in, approves the branch mutation request ---
     const kabagContext = await browser.newContext();
     const kabagPage = await kabagContext.newPage();
-    await loginAs(kabagPage, "kabag@demo.bankaceh.local");
+    await loginAs(kabagPage, "kacab.bna@demo.bankaceh.local");
 
     await kabagPage.goto("/requests");
     const rowForApproval = kabagPage.locator("tr", { hasText: uniqueReason });
     await expect(rowForApproval).toBeVisible();
 
     kabagPage.once("dialog", async (dialog) => {
-      await dialog.accept("Disetujui E2E Kepala Bagian");
+      await dialog.accept("Disetujui E2E Kepala Cabang");
     });
     await rowForApproval.getByRole("button", { name: /Setujui/i }).click();
     await expect(kabagPage.getByRole("status")).toContainText(/disetujui/i);
 
-    // Also verify KEPALA_BAGIAN cannot execute (cross-stage SoD -> 403)
+    // Also verify KEPALA_CABANG cannot execute (cross-stage SoD -> 403)
     const kabagExecAttempt = await kabagPage.request.post(
       `/api/requests/${createdReq!.id}/execute`,
       {
@@ -181,7 +181,9 @@ test.describe("SIM Aset Bank Aceh Syariah — E2E Critical Flows (asset_bank_tes
       "assetCode",
       "categoryName",
       "condition",
+      "hasPhoto",
       "name",
+      "photoUrl",
       "status",
     ]);
 

@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { ApprovalFlow, AssetCondition, RequestStatus, RequestType } from "@prisma/client";
 import { z } from "zod";
 import {
+  createPaginationMeta,
+  parsePaginationFromUrl,
+} from "@/application/common/pagination";
+import {
   auditScopeFromUnit,
   getRequestScope,
   isUnitInScope,
@@ -31,43 +35,62 @@ export async function GET(request: Request) {
 
   const { filters } = await getRequestScope(prisma, auth.user);
   const url = new URL(request.url);
+  const paginationParsed = parsePaginationFromUrl(url, 50);
+  if (!paginationParsed.success) {
+    return NextResponse.json(
+      { error: paginationParsed.error.issues[0]?.message ?? "Parameter paginasi tidak valid." },
+      { status: 400 }
+    );
+  }
+  const { page, pageSize } = paginationParsed.data;
+
   const statusFilter = url.searchParams.get("status")?.trim() || "";
   const typeFilter = url.searchParams.get("type")?.trim() || "";
 
-  const requests = await prisma.assetRequest.findMany({
-    where: {
-      ...filters.assetRequests,
-      ...(statusFilter && Object.values(RequestStatus).includes(statusFilter as RequestStatus)
-        ? { status: statusFilter as RequestStatus }
-        : {}),
-      ...(typeFilter && Object.values(RequestType).includes(typeFilter as RequestType)
-        ? { type: typeFilter as RequestType }
-        : {}),
-    },
-    orderBy: { createdAt: "desc" },
-    include: {
-      asset: {
-        select: {
-          id: true,
-          assetCode: true,
-          name: true,
-          condition: true,
-          status: true,
-          unit: { select: { id: true, code: true, name: true, type: true } },
-          location: { select: { code: true, name: true } },
-        },
-      },
-      requestedBy: { select: { id: true, name: true, nip: true, role: true } },
-      stage1ReviewedBy: { select: { id: true, name: true, nip: true, role: true } },
-      reviewedBy: { select: { id: true, name: true, nip: true, role: true } },
-      executedBy: { select: { id: true, name: true, nip: true, role: true } },
-      fromUnit: { select: { code: true, name: true } },
-      toUnit: { select: { code: true, name: true } },
-      toLocation: { select: { code: true, name: true } },
-    },
-  });
+  const where = {
+    ...filters.assetRequests,
+    ...(statusFilter && Object.values(RequestStatus).includes(statusFilter as RequestStatus)
+      ? { status: statusFilter as RequestStatus }
+      : {}),
+    ...(typeFilter && Object.values(RequestType).includes(typeFilter as RequestType)
+      ? { type: typeFilter as RequestType }
+      : {}),
+  };
 
-  return NextResponse.json({ requests });
+  const [total, requests] = await Promise.all([
+    prisma.assetRequest.count({ where }),
+    prisma.assetRequest.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      include: {
+        asset: {
+          select: {
+            id: true,
+            assetCode: true,
+            name: true,
+            condition: true,
+            status: true,
+            unit: { select: { id: true, code: true, name: true, type: true } },
+            location: { select: { code: true, name: true } },
+          },
+        },
+        requestedBy: { select: { id: true, name: true, nip: true, role: true } },
+        stage1ReviewedBy: { select: { id: true, name: true, nip: true, role: true } },
+        reviewedBy: { select: { id: true, name: true, nip: true, role: true } },
+        executedBy: { select: { id: true, name: true, nip: true, role: true } },
+        fromUnit: { select: { code: true, name: true } },
+        toUnit: { select: { code: true, name: true } },
+        toLocation: { select: { code: true, name: true } },
+      },
+    }),
+  ]);
+
+  return NextResponse.json({
+    requests,
+    pagination: createPaginationMeta(page, pageSize, total),
+  });
 }
 
 export async function POST(request: Request) {

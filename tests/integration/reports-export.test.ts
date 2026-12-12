@@ -243,6 +243,66 @@ describe("Task 9 — Dashboard, 4 Reports, PDF/Excel Export (Formula-Safe + Audi
     expect(auditJson.total).toBeGreaterThanOrEqual(2);
     expect(auditJson.logs.every((l) => l.action === "REPORT_EXPORTED")).toBe(true);
 
+    // 5. Verify server-side pagination + max pageSize=100 enforcement across /api/assets, /api/requests, /api/reports, /api/audit-logs
+    const getAssets = (await import("@/app/api/assets/route")).GET;
+    const getRequests = (await import("@/app/api/requests/route")).GET;
+
+    const assetsP1 = await getAssets(
+      buildTestRequest("/api/assets?page=1&pageSize=10", { cookieToken: auditorToken })
+    );
+    expect(assetsP1.status).toBe(200);
+    const aP1Json = (await assetsP1.json()) as {
+      assets: Array<{ id: string }>;
+      pagination: { page: number; pageSize: number; total: number; totalPages: number };
+      summary: { totalAssets: number; totalNetBookValue: number };
+    };
+    expect(aP1Json.assets.length).toBe(10);
+    expect(aP1Json.pagination.total).toBeGreaterThanOrEqual(26);
+    expect(aP1Json.pagination.totalPages).toBeGreaterThanOrEqual(3);
+    expect(aP1Json.summary.totalAssets).toBe(aP1Json.pagination.total);
+
+    const assetsP2 = await getAssets(
+      buildTestRequest("/api/assets?page=2&pageSize=10", { cookieToken: auditorToken })
+    );
+    const aP2Json = (await assetsP2.json()) as { assets: Array<{ id: string }> };
+    expect(aP2Json.assets.length).toBe(10);
+    expect(aP2Json.assets[0]?.id).not.toBe(aP1Json.assets[0]?.id);
+
+    const reportPaged = await getReports(
+      buildTestRequest("/api/reports?type=assets_by_unit&page=1&pageSize=5", {
+        cookieToken: auditorToken,
+      })
+    );
+    expect(reportPaged.status).toBe(200);
+    const rPagedJson = (await reportPaged.json()) as {
+      rows: unknown[];
+      summary: { totalCount: number };
+      pagination: { page: number; pageSize: number; total: number; totalPages: number };
+    };
+    expect(rPagedJson.rows.length).toBe(5);
+    expect(rPagedJson.pagination.total).toBe(rPagedJson.summary.totalCount);
+    expect(rPagedJson.summary.totalCount).toBeGreaterThanOrEqual(26);
+
+    // Reject pageSize > 100 across all paginated endpoints
+    expect(
+      (await getAssets(buildTestRequest("/api/assets?pageSize=101", { cookieToken: auditorToken }))).status
+    ).toBe(400);
+    expect(
+      (await getRequests(buildTestRequest("/api/requests?pageSize=101", { cookieToken: kabagToken }))).status
+    ).toBe(400);
+    expect(
+      (
+        await getReports(
+          buildTestRequest("/api/reports?type=assets_by_unit&pageSize=101", {
+            cookieToken: auditorToken,
+          })
+        )
+      ).status
+    ).toBe(400);
+    expect(
+      (await getAuditLogs(buildTestRequest("/api/audit-logs?pageSize=101", { cookieToken: auditorToken }))).status
+    ).toBe(400);
+
     // 5. Export rate limit: 15/min per user -> 16th returns 429
     resetRateLimitStore();
     for (let i = 0; i < 15; i++) {

@@ -1,22 +1,28 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/infrastructure/auth/session";
+import { PageContainer, PageHeader } from "@/components/layout/page-header";
 import { AssetsClient } from "@/components/assets/assets-client";
 
 export default async function AssetsPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
+  const isGlobal =
+    user.role === "ADMIN_ASET" ||
+    user.role === "KEPALA_BAGIAN" ||
+    user.role === "AUDITOR";
+
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Daftar &amp; Pencatatan Aset</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          {user.role === "STAF_UNIT"
+    <PageContainer>
+      <PageHeader
+        title="Daftar & Pencatatan Aset"
+        description={
+          !isGlobal
             ? `Menampilkan aset pada cakupan unit ${user.unitName} (${user.unitCode}).`
-            : "Inventaris aset terintegrasi PT Bank Aceh Syariah lengkap dengan nilai buku garis lurus dan stiker QR."}
-        </p>
-      </div>
+            : "Inventaris aset terintegrasi PT Bank Aceh Syariah lengkap dengan nilai buku garis lurus dan stiker QR."
+        }
+      />
       <AssetsClient userRole={user.role} />
-    </div>
+    </PageContainer>
   );
 }

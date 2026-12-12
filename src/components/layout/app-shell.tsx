@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -103,6 +103,21 @@ export function AppShell({
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    closeButtonRef.current?.focus();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMobileOpen(false);
+        menuButtonRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileOpen]);
 
   const visibleItems = NAV_ITEMS.filter((item) => item.roles.includes(user.role));
 
@@ -184,22 +199,36 @@ export function AppShell({
 
       {/* Mobile Drawer */}
       {mobileOpen && (
-        <div className="no-print fixed inset-0 z-50 flex lg:hidden">
+        <div
+          id="mobile-nav-drawer"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu navigasi"
+          className="no-print fixed inset-0 z-50 flex lg:hidden"
+        >
           <div
+            data-testid="mobile-nav-backdrop"
             className="fixed inset-0 bg-slate-950/50"
-            onClick={() => setMobileOpen(false)}
+            onClick={() => {
+              setMobileOpen(false);
+              menuButtonRef.current?.focus();
+            }}
             aria-hidden="true"
           />
-          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-[#003D23] text-white shadow-xl">
+          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col overflow-y-auto bg-[#003D23] pb-[env(safe-area-inset-bottom)] text-white shadow-xl">
             <div className="flex items-center justify-between border-b border-emerald-800/70 px-4 py-4">
               <div className="flex items-center gap-2">
                 <Building2 className="h-5 w-5 text-amber-300" aria-hidden="true" />
                 <span className="text-sm font-bold">SIM Aset Bank Aceh</span>
               </div>
               <button
+                ref={closeButtonRef}
                 type="button"
                 aria-label="Tutup menu"
-                onClick={() => setMobileOpen(false)}
+                onClick={() => {
+                  setMobileOpen(false);
+                  menuButtonRef.current?.focus();
+                }}
                 className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg text-emerald-100 hover:bg-emerald-900"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
@@ -207,6 +236,10 @@ export function AppShell({
             </div>
             {renderNavLinks(() => setMobileOpen(false))}
             <div className="border-t border-emerald-800/70 p-4">
+              <p className="truncate text-xs font-semibold text-white">{user.name}</p>
+              <p className="mb-3 truncate font-mono text-[11px] text-emerald-200/80">
+                {user.unitCode} &middot; {user.nip}
+              </p>
               <button
                 type="button"
                 onClick={handleLogout}
@@ -223,23 +256,26 @@ export function AppShell({
 
       {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="no-print sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-6">
-          <div className="flex items-center gap-3">
+        <header className="no-print sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
             <button
+              ref={menuButtonRef}
               type="button"
               aria-label="Buka menu navigasi"
+              aria-expanded={mobileOpen}
+              aria-controls="mobile-nav-drawer"
               onClick={() => setMobileOpen(true)}
-              className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 lg:hidden"
+              className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 lg:hidden"
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-slate-900">{user.unitName}</p>
-              <p className="text-xs text-slate-500">PT Bank Aceh Syariah</p>
+              <p className="truncate text-xs text-slate-500">PT Bank Aceh Syariah</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-3">
             <RoleBadge role={user.role} />
             <span className="hidden text-sm font-medium text-slate-700 sm:inline">
               {user.name}
@@ -247,7 +283,7 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
       </div>
     </div>
   );

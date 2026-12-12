@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { canPerform } from "@/domain/rbac";
 import { getCurrentUser } from "@/infrastructure/auth/session";
+import { PageContainer, PageHeader } from "@/components/layout/page-header";
 import { MasterManagementClient } from "@/components/master/master-client";
 
 export default async function MasterPage() {
@@ -13,18 +14,16 @@ export default async function MasterPage() {
   const isBranchAdmin = user.role === "ADMIN_CABANG";
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">
-          {isBranchAdmin ? "Manajemen Pengguna Cabang & KCP" : "Manajemen Data Master & Pengguna"}
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          {isBranchAdmin
+    <PageContainer>
+      <PageHeader
+        title={isBranchAdmin ? "Manajemen Pengguna Cabang & KCP" : "Manajemen Data Master & Pengguna"}
+        description={
+          isBranchAdmin
             ? `Pengelolaan akun Kepala Cabang, Kepala KCP, dan Staf KCP pada cakupan ${user.unitName} (${user.unitCode}).`
-            : "Pengelolaan unit kerja/cabang/KCP, lokasi ruangan, kategori penyusutan, akun pengguna, dan aktivasi pejabat cabang."}
-        </p>
-      </div>
+            : "Pengelolaan unit kerja/cabang/KCP, lokasi ruangan, kategori penyusutan, akun pengguna, dan aktivasi pejabat cabang."
+        }
+      />
       <MasterManagementClient userRole={user.role} actorId={user.id} />
-    </div>
+    </PageContainer>
   );
 }

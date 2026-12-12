@@ -1,4 +1,9 @@
 import { AssetCondition, AssetStatus, type PrismaClient } from "@prisma/client";
+import {
+  createPaginationMeta,
+  MAX_PAGE_SIZE,
+  type PaginationMeta,
+} from "@/application/common/pagination";
 import { getRequestScope, resolveScopedUnitFilter } from "@/application/scope/branch-scope";
 import { calculateStraightLineDepreciation } from "@/domain/depreciation";
 import type { AuthenticatedUser } from "@/infrastructure/auth/session";
@@ -13,6 +18,7 @@ export const MAX_EXPORT_ROWS = 5000;
 
 export interface ReportFilter {
   type: ReportType;
+  subType?: "all" | "mutation" | "maintenance";
   unitId?: string;
   categoryId?: string;
   condition?: AssetCondition;
@@ -20,6 +26,8 @@ export interface ReportFilter {
   fromDate?: string;
   toDate?: string;
   asOfDate?: string;
+  page?: number;
+  pageSize?: number;
 }
 
 export interface ReportColumn {
@@ -36,6 +44,7 @@ export interface ReportPayload {
   columns: ReportColumn[];
   rows: Array<Record<string, string | number>>;
   summary: Record<string, number>;
+  pagination?: PaginationMeta;
   footnote?: string;
 }
 
@@ -65,11 +74,25 @@ export async function generateReport(
   prismaClient: PrismaClient,
   user: AuthenticatedUser,
   filter: ReportFilter,
-  options: { enforceExportLimit?: boolean } = {}
+  options: { enforceExportLimit?: boolean; paginate?: boolean } = {}
 ): Promise<ReportPayload> {
   const effectiveUnits = await resolveEffectiveUnits(prismaClient, user, filter.unitId);
   const generatedAt = new Date().toISOString();
   const asOfDate = filter.asOfDate ?? generatedAt.slice(0, 10);
+  const shouldPaginate = Boolean(options.paginate) && !options.enforceExportLimit;
+  const page = Math.max(1, filter.page ?? 1);
+  const pageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, filter.pageSize ?? 50));
+
+  const paginateRows = (allRows: Array<Record<string, string | number>>) => {
+    if (!shouldPaginate) {
+      return { rows: allRows, pagination: undefined as PaginationMeta | undefined };
+    }
+    const start = (page - 1) * pageSize;
+    return {
+      rows: allRows.slice(start, start + pageSize),
+      pagination: createPaginationMeta(page, pageSize, allRows.length),
+    };
+  };
 
   const filtersApplied: Record<string, string> = {};
   if (filter.unitId) filtersApplied.unitId = filter.unitId;
@@ -78,6 +101,7 @@ export async function generateReport(
   if (filter.status) filtersApplied.status = filter.status;
   if (filter.fromDate) filtersApplied.fromDate = filter.fromDate;
   if (filter.toDate) filtersApplied.toDate = filter.toDate;
+  if (filter.subType && filter.subType !== "all") filtersApplied.subType = filter.subType;
   if (filter.type === "depreciation") filtersApplied.asOfDate = asOfDate;
 
   const limitTake = options.enforceExportLimit ? MAX_EXPORT_ROWS + 1 : undefined;
@@ -150,6 +174,7 @@ export async function generateReport(
       };
     });
 
+    const paged = paginateRows(rows);
     return {
       type: filter.type,
       title: "Laporan Daftar Aset per Unit / Cabang",
@@ -168,7 +193,8 @@ export async function generateReport(
         { key: "netBookValue", header: "Nilai Buku", format: "currency" },
         { key: "notes", header: "Catatan", format: "text" },
       ],
-      rows,
+      rows: paged.rows,
+      pagination: paged.pagination,
       summary: {
         totalCount: rows.length,
         totalAcquisitionCost: Math.round(totalAcquisitionCost),
@@ -252,6 +278,7 @@ export async function generateReport(
         totalNetBookValue: Math.round(r.totalNetBookValue),
       }));
 
+    const paged = paginateRows(rows);
     return {
       type: filter.type,
       title: "Laporan Rekap Kondisi Aset Aktif per Unit",
@@ -267,7 +294,8 @@ export async function generateReport(
         { key: "totalAcquisitionCost", header: "Total Perolehan", format: "currency" },
         { key: "totalNetBookValue", header: "Total Nilai Buku", format: "currency" },
       ],
-      rows,
+      rows: paged.rows,
+      pagination: paged.pagination,
       summary: {
         totalCount: rows.reduce((s, r) => s + Number(r.totalUnits), 0),
         totalBaik: rows.reduce((s, r) => s + Number(r.baik), 0),
@@ -331,30 +359,36 @@ export async function generateReport(
       }),
     ]);
 
-    const rows: Array<Record<string, string | number>> = [
-      ...mutations.map((m) => ({
-        date: m.mutatedAt.toISOString().slice(0, 10),
-        activityType: "MUTASI",
-        assetCode: m.asset.assetCode,
-        assetName: m.asset.name,
-        detail: `${m.fromUnit.code} (${m.fromHolder}) -> ${m.toUnit.code} (${m.toHolder})`,
-        status: "DIEKSEKUSI",
-        actor: m.executedBy.name,
-        cost: 0,
-      })),
-      ...maintenances.map((mr) => ({
-        date: mr.scheduledDate.toISOString().slice(0, 10),
-        activityType: `PEMELIHARAAN (${mr.type})`,
-        assetCode: mr.asset.assetCode,
-        assetName: mr.asset.name,
-        detail: `${mr.description}${mr.vendorName ? ` [Vendor: ${mr.vendorName}]` : ""}`,
-        status: mr.status,
-        actor: mr.handledBy.name,
-        cost: Number(mr.cost),
-      })),
-    ].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const mutationRows = mutations.map((m) => ({
+      date: m.mutatedAt.toISOString().slice(0, 10),
+      activityType: "MUTASI",
+      assetCode: m.asset.assetCode,
+      assetName: m.asset.name,
+      detail: `${m.fromUnit.code} (${m.fromHolder}) -> ${m.toUnit.code} (${m.toHolder})`,
+      status: "DIEKSEKUSI",
+      actor: m.executedBy.name,
+      cost: 0,
+    }));
+    const maintenanceRows = maintenances.map((mr) => ({
+      date: mr.scheduledDate.toISOString().slice(0, 10),
+      activityType: `PEMELIHARAAN (${mr.type})`,
+      assetCode: mr.asset.assetCode,
+      assetName: mr.asset.name,
+      detail: `${mr.description}${mr.vendorName ? ` [Vendor: ${mr.vendorName}]` : ""}`,
+      status: mr.status,
+      actor: mr.handledBy.name,
+      cost: Number(mr.cost),
+    }));
 
-    if (options.enforceExportLimit && rows.length > MAX_EXPORT_ROWS) {
+    const filteredRows: Array<Record<string, string | number>> = (
+      filter.subType === "mutation"
+        ? mutationRows
+        : filter.subType === "maintenance"
+          ? maintenanceRows
+          : [...mutationRows, ...maintenanceRows]
+    ).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+
+    if (options.enforceExportLimit && filteredRows.length > MAX_EXPORT_ROWS) {
       throw new ReportAccessError(
         `Jumlah baris melebihi batas ekspor (${MAX_EXPORT_ROWS} baris). Persempit rentang tanggal.`,
         400
@@ -362,6 +396,7 @@ export async function generateReport(
     }
 
     const totalMaintenanceCost = maintenances.reduce((sum, m) => sum + Number(m.cost), 0);
+    const paged = paginateRows(filteredRows);
 
     return {
       type: filter.type,
@@ -378,9 +413,10 @@ export async function generateReport(
         { key: "actor", header: "Pelaksana", format: "text" },
         { key: "cost", header: "Biaya (Rp)", format: "currency" },
       ],
-      rows,
+      rows: paged.rows,
+      pagination: paged.pagination,
       summary: {
-        totalCount: rows.length,
+        totalCount: filteredRows.length,
         totalMutations: mutations.length,
         totalMaintenance: maintenances.length,
         totalMaintenanceCost: Math.round(totalMaintenanceCost),
@@ -453,6 +489,7 @@ export async function generateReport(
     };
   });
 
+  const paged = paginateRows(rows);
   return {
     type: "depreciation",
     title: `Laporan Penyusutan Aset Metode Garis Lurus (per ${asOfDate})`,
@@ -471,7 +508,8 @@ export async function generateReport(
       { key: "netBookValue", header: "Nilai Buku", format: "currency" },
       { key: "status", header: "Status", format: "text" },
     ],
-    rows,
+    rows: paged.rows,
+    pagination: paged.pagination,
     summary: {
       totalCount: rows.length,
       totalAcquisitionCost: Math.round(totalCost),

@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { AssetCondition, AssetStatus } from "@prisma/client";
 import { z } from "zod";
 import {
+  createPaginationMeta,
+  parsePaginationFromUrl,
+} from "@/application/common/pagination";
+import {
   auditScopeFromUnit,
   getRequestScope,
   isUnitInScope,
@@ -46,6 +50,15 @@ export async function GET(request: Request) {
   }
 
   const url = new URL(request.url);
+  const paginationParsed = parsePaginationFromUrl(url, 50);
+  if (!paginationParsed.success) {
+    return NextResponse.json(
+      { error: paginationParsed.error.issues[0]?.message ?? "Parameter paginasi tidak valid." },
+      { status: 400 }
+    );
+  }
+  const { page, pageSize } = paginationParsed.data;
+
   const q = url.searchParams.get("q")?.trim() || "";
   const unitIdFilter = url.searchParams.get("unitId")?.trim() || "";
   const categoryId = url.searchParams.get("categoryId")?.trim() || "";
@@ -59,35 +72,85 @@ export async function GET(request: Request) {
   }
   const effectiveUnitWhere = scopedFilter.unitIds ? { unitId: { in: scopedFilter.unitIds } } : {};
 
-  const assets = await prisma.asset.findMany({
-    where: {
-      ...effectiveUnitWhere,
-      ...(categoryId ? { categoryId } : {}),
-      ...(condition && Object.values(AssetCondition).includes(condition as AssetCondition)
-        ? { condition: condition as AssetCondition }
-        : {}),
-      ...(status && Object.values(AssetStatus).includes(status as AssetStatus)
-        ? { status: status as AssetStatus }
-        : {}),
-      ...(q
-        ? {
-            OR: [
-              { assetCode: { contains: q, mode: "insensitive" } },
-              { name: { contains: q, mode: "insensitive" } },
-              { brand: { contains: q, mode: "insensitive" } },
-              { holderName: { contains: q, mode: "insensitive" } },
-              { serialNumber: { contains: q, mode: "insensitive" } },
-            ],
-          }
-        : {}),
-    },
-    orderBy: [{ createdAt: "desc" }, { assetCode: "desc" }],
-    include: {
-      category: { select: { id: true, code: true, name: true } },
-      unit: { select: { id: true, code: true, name: true } },
-      location: { select: { id: true, code: true, name: true, floor: true } },
-    },
-  });
+  const where = {
+    ...effectiveUnitWhere,
+    ...(categoryId ? { categoryId } : {}),
+    ...(condition && Object.values(AssetCondition).includes(condition as AssetCondition)
+      ? { condition: condition as AssetCondition }
+      : {}),
+    ...(status && Object.values(AssetStatus).includes(status as AssetStatus)
+      ? { status: status as AssetStatus }
+      : {}),
+    ...(q
+      ? {
+          OR: [
+            { assetCode: { contains: q, mode: "insensitive" as const } },
+            { name: { contains: q, mode: "insensitive" as const } },
+            { brand: { contains: q, mode: "insensitive" as const } },
+            { holderName: { contains: q, mode: "insensitive" as const } },
+            { serialNumber: { contains: q, mode: "insensitive" as const } },
+          ],
+        }
+      : {}),
+  };
+
+  const [total, summaryRows, assets] = await Promise.all([
+    prisma.asset.count({ where }),
+    prisma.asset.findMany({
+      where,
+      select: {
+        status: true,
+        condition: true,
+        acquisitionDate: true,
+        acquisitionCost: true,
+        usefulLifeYears: true,
+        residualValue: true,
+        disposedAt: true,
+      },
+    }),
+    prisma.asset.findMany({
+      where,
+      orderBy: [{ createdAt: "desc" }, { assetCode: "desc" }],
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      include: {
+        category: { select: { id: true, code: true, name: true } },
+        unit: { select: { id: true, code: true, name: true } },
+        location: { select: { id: true, code: true, name: true, floor: true } },
+      },
+    }),
+  ]);
+
+  let activeAssets = 0;
+  let attentionAssets = 0;
+  let disposedAssets = 0;
+  let totalAcquisitionCost = 0;
+  let totalNetBookValue = 0;
+
+  for (const row of summaryRows) {
+    if (row.status === AssetStatus.DIHAPUSKAN) {
+      disposedAssets += 1;
+      continue;
+    }
+    if (row.status === AssetStatus.AKTIF) {
+      activeAssets += 1;
+    }
+    if (
+      row.status === AssetStatus.DALAM_PERBAIKAN ||
+      row.condition !== AssetCondition.BAIK
+    ) {
+      attentionAssets += 1;
+    }
+    const dep = calculateStraightLineDepreciation({
+      acquisitionDate: row.acquisitionDate,
+      acquisitionCost: Number(row.acquisitionCost),
+      usefulLifeYears: row.usefulLifeYears,
+      residualValue: Number(row.residualValue),
+      disposedAt: row.disposedAt,
+    });
+    totalAcquisitionCost += dep.acquisitionCost;
+    totalNetBookValue += dep.netBookValue;
+  }
 
   const enriched = assets.map((asset) => {
     const dep = calculateStraightLineDepreciation({
@@ -99,13 +162,25 @@ export async function GET(request: Request) {
     });
     return {
       ...asset,
+      hasPhoto: Boolean(asset.photoStorageKey),
       acquisitionCost: Number(asset.acquisitionCost),
       residualValue: Number(asset.residualValue),
       depreciation: dep,
     };
   });
 
-  return NextResponse.json({ assets: enriched });
+  return NextResponse.json({
+    assets: enriched,
+    pagination: createPaginationMeta(page, pageSize, total),
+    summary: {
+      totalAssets: total,
+      activeAssets,
+      attentionAssets,
+      disposedAssets,
+      totalAcquisitionCost: Math.round(totalAcquisitionCost),
+      totalNetBookValue: Math.round(totalNetBookValue),
+    },
+  });
 }
 
 export async function POST(request: Request) {

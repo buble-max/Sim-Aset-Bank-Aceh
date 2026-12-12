@@ -124,7 +124,7 @@ export function QrCameraScanner({ isAuthenticated }: { isAuthenticated: boolean 
 
         <div
           id="bas-qr-reader"
-          className="mt-4 min-h-[220px] overflow-hidden rounded-lg border border-dashed border-slate-300 bg-slate-100"
+          className="mt-4 min-h-[240px] w-full overflow-hidden rounded-lg border border-dashed border-slate-300 bg-slate-100 [&_video]:w-full [&_video]:object-cover"
         />
 
         <div className="mt-4 flex gap-3">
@@ -179,7 +179,7 @@ export function QrCameraScanner({ isAuthenticated }: { isAuthenticated: boolean 
                 value={manualCode}
                 onChange={(e) => setManualCode(e.target.value)}
                 placeholder="BAS-ELK-2025-0001"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 font-mono text-sm uppercase"
+                className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2.5 font-mono text-base uppercase sm:text-sm"
               />
             </div>
             <button

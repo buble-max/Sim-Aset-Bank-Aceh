@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { DomainUserRole } from "@/domain/rbac";
 import type { DomainUnitType } from "@/domain/unit-hierarchy";
+import { PaginationBar } from "@/components/layout/page-header";
 import { StatusBadge, SurfaceCard } from "@/components/ui/primitives";
 import { cn, formatDateId } from "@/lib/utils";
 
@@ -145,6 +146,9 @@ export function RequestsClient({
 
   const [tab, setTab] = useState<TabKey>(defaultTab);
   const [requests, setRequests] = useState<RequestItem[]>([]);
+  const [reqPage, setReqPage] = useState(1);
+  const [reqTotal, setReqTotal] = useState(0);
+  const [reqTotalPages, setReqTotalPages] = useState(1);
   const [damages, setDamages] = useState<DamageItem[]>([]);
   const [assets, setAssets] = useState<LookupAsset[]>([]);
   const [units, setUnits] = useState<LookupUnit[]>([]);
@@ -165,9 +169,9 @@ export function RequestsClient({
     setError(null);
     try {
       const [rRes, dRes, aRes, lRes] = await Promise.all([
-        fetch("/api/requests"),
+        fetch(`/api/requests?page=${reqPage}&pageSize=20`),
         fetch("/api/damage-reports"),
-        fetch("/api/assets"),
+        fetch("/api/assets?page=1&pageSize=100"),
         fetch("/api/lookups"),
       ]);
       const [rData, dData, aData, lData] = await Promise.all([
@@ -177,6 +181,13 @@ export function RequestsClient({
         lRes.json(),
       ]);
       setRequests(rData.requests ?? []);
+      if (rData.pagination) {
+        setReqTotal(rData.pagination.total ?? 0);
+        setReqTotalPages(rData.pagination.totalPages ?? 1);
+      } else {
+        setReqTotal((rData.requests ?? []).length);
+        setReqTotalPages(1);
+      }
       setDamages(dData.reports ?? []);
       setAssets((aData.assets ?? []).filter((a: LookupAsset) => a.status !== "DIHAPUSKAN"));
       setUnits(lData.units ?? []);
@@ -187,7 +198,7 @@ export function RequestsClient({
     } finally {
       setLoading(false);
     }
-  }, [toUnitId]);
+  }, [toUnitId, reqPage]);
 
   useEffect(() => {
     void loadAll();
@@ -429,6 +440,16 @@ export function RequestsClient({
               )}
             </tbody>
           </table>
+          {reqTotalPages > 1 && (
+            <PaginationBar
+              page={reqPage}
+              totalPages={reqTotalPages}
+              total={reqTotal}
+              pageSize={20}
+              onPageChange={setReqPage}
+              itemLabel="pengajuan"
+            />
+          )}
         </SurfaceCard>
       ) : (
         <SurfaceCard className="overflow-x-auto">
@@ -609,6 +630,16 @@ export function RequestsClient({
               )}
             </tbody>
           </table>
+          {reqTotalPages > 1 && (
+            <PaginationBar
+              page={reqPage}
+              totalPages={reqTotalPages}
+              total={reqTotal}
+              pageSize={20}
+              onPageChange={setReqPage}
+              itemLabel="pengajuan"
+            />
+          )}
         </SurfaceCard>
       )}
 

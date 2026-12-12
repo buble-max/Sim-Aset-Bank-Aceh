@@ -84,19 +84,19 @@ export default async function ScanAssetPage({
   return (
     <main className="min-h-dvh bg-slate-50 pb-10">
       <header className="bg-[#003D23] px-4 py-4 text-white">
-        <div className="mx-auto flex max-w-lg items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Building2 className="h-5 w-5 text-amber-300" aria-hidden="true" />
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+        <div className="mx-auto flex max-w-lg items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <Building2 className="h-5 w-5 shrink-0 text-amber-300" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="truncate text-[11px] font-semibold uppercase tracking-wider text-amber-300">
                 PT Bank Aceh Syariah
               </p>
-              <p className="text-sm font-bold leading-tight">Verifikasi QR Aset</p>
+              <p className="truncate text-sm font-bold leading-tight">Verifikasi QR Aset</p>
             </div>
           </div>
           <Link
             href="/scan"
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-emerald-700 bg-emerald-900/60 px-3 text-xs font-medium text-emerald-100"
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-emerald-700 bg-emerald-900/60 px-3 text-xs font-medium text-emerald-100 sm:min-h-10"
           >
             <QrCode className="h-4 w-4" aria-hidden="true" />
             <span>Pindai Lain</span>
@@ -192,7 +192,7 @@ export default async function ScanAssetPage({
           <>
             <SurfaceCard className="p-5">
               <h2 className="text-sm font-semibold text-slate-900">Detail Internal &amp; Lokasi</h2>
-              <dl className="mt-3 grid grid-cols-2 gap-3 text-xs">
+              <dl className="mt-3 grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
                 <div>
                   <dt className="text-slate-500">Unit Kerja</dt>
                   <dd className="mt-0.5 font-medium text-slate-900">

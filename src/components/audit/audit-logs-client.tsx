@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
+import { PaginationBar } from "@/components/layout/page-header";
 import { SurfaceCard } from "@/components/ui/primitives";
 
 interface AuditItem {
@@ -51,7 +52,7 @@ export function AuditLogsClient() {
     <div className="space-y-4">
       <SurfaceCard className="p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-3">
+          <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:flex-wrap">
             <select
               aria-label="Filter aksi"
               value={action}
@@ -59,15 +60,17 @@ export function AuditLogsClient() {
                 setAction(e.target.value);
                 setPage(1);
               }}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:min-h-10 sm:w-auto sm:text-sm"
             >
               <option value="">Semua Aksi</option>
               {[
                 "ASSET_CREATED",
                 "ASSET_UPDATED",
+                "ASSET_PHOTO_UPDATED",
                 "DAMAGE_REPORTED",
                 "DAMAGE_VERIFIED",
                 "REQUEST_SUBMITTED",
+                "REQUEST_STAGE1_APPROVED",
                 "REQUEST_APPROVED",
                 "REQUEST_REJECTED",
                 "REQUEST_CANCELLED",
@@ -76,6 +79,7 @@ export function AuditLogsClient() {
                 "MAINTENANCE_COMPLETED",
                 "REPORT_EXPORTED",
                 "USER_CREATED",
+                "USER_ACTIVATED",
                 "USER_ROLE_CHANGED",
                 "USER_DEACTIVATED",
                 "USER_LOGIN",
@@ -92,7 +96,7 @@ export function AuditLogsClient() {
                 setEntityType(e.target.value);
                 setPage(1);
               }}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:min-h-10 sm:w-auto sm:text-sm"
             >
               <option value="">Semua Entitas</option>
               {["ASSET", "ASSET_REQUEST", "DAMAGE_REPORT", "MAINTENANCE_RECORD", "REPORT", "USER", "UNIT"].map(
@@ -110,8 +114,9 @@ export function AuditLogsClient() {
         </div>
       </SurfaceCard>
 
-      <SurfaceCard className="overflow-x-auto">
-        <table className="w-full text-left text-xs">
+      <SurfaceCard className="overflow-hidden">
+        <div className="overflow-x-auto">
+        <table className="w-full min-w-[680px] text-left text-xs">
           <thead className="border-b border-slate-200 bg-slate-50 uppercase text-slate-600">
             <tr>
               <th className="px-4 py-3">Waktu (UTC)</th>
@@ -169,32 +174,16 @@ export function AuditLogsClient() {
             )}
           </tbody>
         </table>
-
-        <div className="flex items-center justify-between border-t border-slate-200 px-4 py-3 text-xs text-slate-600">
-          <span>
-            Halaman {page} dari {totalPages}
-          </span>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-300 px-2.5 py-1 disabled:opacity-50"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Sebelumnya</span>
-            </button>
-            <button
-              type="button"
-              disabled={page >= totalPages}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-300 px-2.5 py-1 disabled:opacity-50"
-            >
-              <span>Berikutnya</span>
-              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </div>
         </div>
+
+        <PaginationBar
+          page={page}
+          totalPages={totalPages}
+          total={total}
+          pageSize={20}
+          onPageChange={setPage}
+          itemLabel="entri audit"
+        />
       </SurfaceCard>
     </div>
   );

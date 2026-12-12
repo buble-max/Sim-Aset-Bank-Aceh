@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { canPerform } from "@/domain/rbac";
 import { getCurrentUser } from "@/infrastructure/auth/session";
+import { PageContainer, PageHeader } from "@/components/layout/page-header";
 import { AuditLogsClient } from "@/components/audit/audit-logs-client";
 
 export default async function AuditLogsPage() {
@@ -11,15 +12,12 @@ export default async function AuditLogsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Log Audit Sistem (Append-Only)</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Catatan seluruh perubahan penting bersifat hanya-baca dan dilindungi trigger PostgreSQL
-          terhadap UPDATE, DELETE, dan TRUNCATE.
-        </p>
-      </div>
+    <PageContainer>
+      <PageHeader
+        title="Log Audit Sistem (Append-Only)"
+        description="Catatan seluruh perubahan penting bersifat hanya-baca dan dilindungi trigger PostgreSQL terhadap UPDATE, DELETE, dan TRUNCATE."
+      />
       <AuditLogsClient />
-    </div>
+    </PageContainer>
   );
 }

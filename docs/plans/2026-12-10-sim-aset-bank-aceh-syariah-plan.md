@@ -636,7 +636,7 @@
 - [x] **Step 1: Perbarui `prisma/seed.ts` dengan struktur 1 KP + 2 Cabang + 2 KCP, akun uji 10 peran, dan foto contoh dummy WebP sintetis (idempoten)**
   Verifikasi `bun test tests/integration/db-guards.test.ts` tetap hijau (idempotensi seed & produksi guard).
 
-- [ ] **Step 2: Bangun `PageContainer`, `PageHeader`, `SummaryStatGrid`, `PaginationBar`, seragamkan `/assets` & `/reports`, dan terapkan responsif otomatis (a–g) tanpa mengubah desain desktop**
+- [x] **Step 2: Bangun `PageContainer`, `PageHeader`, `SummaryStatGrid`, `PaginationBar`, seragamkan `/assets` & `/reports`, dan terapkan responsif otomatis (a–g) tanpa mengubah desain desktop**
   Pastikan: mobile-first breakpoint fluid (`sm`/`md`/`lg`/`xl`), safe-area HP, drawer keyboard+`Esc`+tap luar, tabel tidak menggeser halaman (`scrollWidth <= clientWidth`), susunan 1 kol HP / 2 kol tablet / penuh desktop, target sentuh ≥44×44px, font input ≥16px di HP (anti auto-zoom iOS), optimasi `/scan` & `/scan/[qrToken]` di HP, serta `@media print` & ekspor PDF/Excel tidak berubah.
 
 - [ ] **Step 3: Perbarui matriks keamanan rute (`security-route-matrix.test.ts`) dan tulis Playwright E2E (`v2-branch-kcp-layout.spec.ts` & `responsive-matrix.spec.ts`)**

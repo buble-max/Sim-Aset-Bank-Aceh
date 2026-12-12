@@ -21,10 +21,15 @@ export async function GET(request: Request) {
   }
 
   try {
-    const report = await generateReport(prisma, auth.user, {
-      ...parsed.data,
-      type: parsed.data.type as ReportType,
-    });
+    const report = await generateReport(
+      prisma,
+      auth.user,
+      {
+        ...parsed.data,
+        type: parsed.data.type as ReportType,
+      },
+      { paginate: true }
+    );
     return NextResponse.json(report);
   } catch (err) {
     if (err instanceof ReportAccessError) {

@@ -72,12 +72,14 @@ export async function GET(request: Request) {
     }),
   ]);
 
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
   return NextResponse.json({
     logs,
     total,
     page,
     pageSize,
-    totalPages: Math.max(1, Math.ceil(total / pageSize)),
+    totalPages,
+    pagination: { page, pageSize, total, totalPages },
   });
 }
 
