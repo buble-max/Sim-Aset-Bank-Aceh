@@ -150,16 +150,16 @@ export default async function ScanAssetPage({
             <div className="flex items-start gap-3">
               <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#A16207]" aria-hidden="true" />
               <div>
-                <h2 className="text-sm font-semibold text-slate-900">Aset Berada di Unit Lain</h2>
+                <h2 className="text-sm font-semibold text-slate-900">Aset Berada di Unit/Cabang Lain</h2>
                 <p className="mt-1 text-xs text-slate-600">
-                  Akun Staf Unit Anda hanya dapat melihat detail lengkap aset milik unit kerja Anda
-                  sendiri.
+                  Akun Anda hanya dapat melihat detail lengkap aset pada cakupan unit/cabang kerja
+                  Anda sendiri.
                 </p>
                 <Link
                   href="/assets"
                   className="mt-3 inline-flex text-xs font-semibold text-[#006B3F] hover:underline"
                 >
-                  Kembali ke Daftar Aset Unit Anda
+                  Kembali ke Daftar Aset Anda
                 </Link>
               </div>
             </div>

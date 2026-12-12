@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { AssetCondition, AssetStatus } from "@prisma/client";
 import { z } from "zod";
-import { expandUnitFilterWithChildren } from "@/application/assets/unit-scope";
 import {
   auditScopeFromUnit,
   getRequestScope,
   isUnitInScope,
+  resolveScopedUnitFilter,
 } from "@/application/scope/branch-scope";
 import { formatAssetCode } from "@/domain/asset-code";
 import { calculateStraightLineDepreciation } from "@/domain/depreciation";
@@ -52,24 +52,12 @@ export async function GET(request: Request) {
   const condition = url.searchParams.get("condition")?.trim() || "";
   const status = url.searchParams.get("status")?.trim() || "";
 
-  const { scope, filters } = await getRequestScope(prisma, auth.user);
-
-  let effectiveUnitWhere = filters.assets;
-  if (unitIdFilter) {
-    const expanded = await expandUnitFilterWithChildren(prisma, unitIdFilter);
-    if (!scope.isGlobal && scope.accessibleUnitIds) {
-      const intersection = expanded.filter((id) => scope.accessibleUnitIds!.includes(id));
-      if (intersection.length === 0) {
-        return NextResponse.json(
-          { error: "Unit filter berada di luar cakupan cabang/unit Anda." },
-          { status: 403 }
-        );
-      }
-      effectiveUnitWhere = { unitId: { in: intersection } };
-    } else {
-      effectiveUnitWhere = { unitId: { in: expanded } };
-    }
+  const { scope } = await getRequestScope(prisma, auth.user);
+  const scopedFilter = await resolveScopedUnitFilter(prisma, scope, unitIdFilter);
+  if (!scopedFilter.ok) {
+    return NextResponse.json({ error: scopedFilter.message }, { status: scopedFilter.status });
   }
+  const effectiveUnitWhere = scopedFilter.unitIds ? { unitId: { in: scopedFilter.unitIds } } : {};
 
   const assets = await prisma.asset.findMany({
     where: {

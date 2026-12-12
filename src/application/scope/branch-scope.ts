@@ -6,6 +6,9 @@ import { isCentralUnitType, type DomainUnitType } from "@/domain/unit-hierarchy"
 export const SCOPE_NOT_FOUND_MESSAGE =
   "Data tidak ditemukan atau di luar cakupan akses Anda.";
 
+export const SCOPE_UNIT_FILTER_ERROR =
+  "Unit tidak ditemukan atau di luar cakupan akses Anda.";
+
 export function scopeNotFoundResponse(): NextResponse {
   return NextResponse.json({ error: SCOPE_NOT_FOUND_MESSAGE }, { status: 404 });
 }
@@ -180,6 +183,40 @@ export function buildScopeFilter(scope: ResolvedUserScope): EntityScopeFilters {
     maintenanceRecords: { asset: { unitId: { in: unitIds } } },
     auditLogs: auditLogsFilter,
   };
+}
+
+export async function resolveScopedUnitFilter(
+  prismaClient: PrismaClient,
+  scope: ResolvedUserScope,
+  unitIdFilter: string | undefined | null
+): Promise<
+  | { ok: true; unitIds: string[] | undefined }
+  | { ok: false; status: number; message: string }
+> {
+  const cleanFilter = unitIdFilter?.trim() || "";
+  if (!cleanFilter) {
+    return {
+      ok: true,
+      unitIds: scope.isGlobal ? undefined : (scope.accessibleUnitIds ?? []),
+    };
+  }
+
+  const children = await prismaClient.unit.findMany({
+    where: { parentUnitId: cleanFilter },
+    select: { id: true },
+  });
+  const expanded = [cleanFilter, ...children.map((c) => c.id)];
+
+  if (!scope.isGlobal && scope.accessibleUnitIds) {
+    const intersection = expanded.filter((id) => scope.accessibleUnitIds!.includes(id));
+    if (intersection.length === 0) {
+      // Identical response for both "out-of-scope unit" and "non-existent unit"
+      return { ok: false, status: 403, message: SCOPE_UNIT_FILTER_ERROR };
+    }
+    return { ok: true, unitIds: intersection };
+  }
+
+  return { ok: true, unitIds: expanded };
 }
 
 export function isUnitInScope(scope: ResolvedUserScope, unitId: string): boolean {

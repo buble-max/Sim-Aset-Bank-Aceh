@@ -1,6 +1,5 @@
 import { AssetCondition, AssetStatus, type PrismaClient } from "@prisma/client";
-import { expandUnitFilterWithChildren } from "@/application/assets/unit-scope";
-import { getRequestScope } from "@/application/scope/branch-scope";
+import { getRequestScope, resolveScopedUnitFilter } from "@/application/scope/branch-scope";
 import { calculateStraightLineDepreciation } from "@/domain/depreciation";
 import type { AuthenticatedUser } from "@/infrastructure/auth/session";
 
@@ -55,22 +54,11 @@ async function resolveEffectiveUnits(
   unitIdFilter?: string
 ): Promise<string[] | undefined> {
   const { scope } = await getRequestScope(prismaClient, user);
-  const accessible = scope.accessibleUnitIds;
-  if (unitIdFilter) {
-    const expanded = await expandUnitFilterWithChildren(prismaClient, unitIdFilter);
-    if (accessible) {
-      const intersection = expanded.filter((id) => accessible.includes(id));
-      if (intersection.length === 0) {
-        throw new ReportAccessError(
-          "Anda hanya dapat mengakses laporan untuk cakupan unit/cabang Anda sendiri.",
-          403
-        );
-      }
-      return intersection;
-    }
-    return expanded;
+  const res = await resolveScopedUnitFilter(prismaClient, scope, unitIdFilter);
+  if (!res.ok) {
+    throw new ReportAccessError(res.message, res.status);
   }
-  return accessible ?? undefined;
+  return res.unitIds;
 }
 
 export async function generateReport(

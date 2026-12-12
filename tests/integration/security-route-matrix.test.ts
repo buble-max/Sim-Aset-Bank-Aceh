@@ -706,11 +706,31 @@ describe("Task 10 — Security & SoD Final Matrix Audit (asset_bank_test)", () =
       expect(await outScopeRes.text()).toBe(await missingRes.text());
     }
 
-    // 3. Cross-branch query filters & exports -> 403
-    expect((await getAssets(buildTestRequest(`/api/assets?unitId=${kcLsm.id}`, { cookieToken: acATok }))).status).toBe(403);
-    expect((await getReports(buildTestRequest(`/api/reports?type=assets_by_unit&unitId=${kcLsm.id}`, { cookieToken: acATok }))).status).toBe(403);
-    expect((await getExport(buildTestRequest(`/api/reports/export?type=assets_by_unit&format=pdf&unitId=${kcLsm.id}`, { cookieToken: acATok }))).status).toBe(403);
-    expect((await getExport(buildTestRequest(`/api/reports/export?type=assets_by_unit&format=xlsx&unitId=${kcLsm.id}`, { cookieToken: kcHeadATok }))).status).toBe(403);
+    // 3. Cross-branch query filters & exports return IDENTICAL response to non-existent unit ID (anti-enumeration)
+    const missingUnitId = "c_nonexistent_unit_00001";
+    const filterPairs: Array<[Response, Response]> = [
+      [
+        await getAssets(buildTestRequest(`/api/assets?unitId=${kcLsm.id}`, { cookieToken: acATok })),
+        await getAssets(buildTestRequest(`/api/assets?unitId=${missingUnitId}`, { cookieToken: acATok })),
+      ],
+      [
+        await getReports(buildTestRequest(`/api/reports?type=assets_by_unit&unitId=${kcLsm.id}`, { cookieToken: acATok })),
+        await getReports(buildTestRequest(`/api/reports?type=assets_by_unit&unitId=${missingUnitId}`, { cookieToken: acATok })),
+      ],
+      [
+        await getExport(buildTestRequest(`/api/reports/export?type=assets_by_unit&format=pdf&unitId=${kcLsm.id}`, { cookieToken: acATok })),
+        await getExport(buildTestRequest(`/api/reports/export?type=assets_by_unit&format=pdf&unitId=${missingUnitId}`, { cookieToken: acATok })),
+      ],
+      [
+        await getExport(buildTestRequest(`/api/reports/export?type=assets_by_unit&format=xlsx&unitId=${kcLsm.id}`, { cookieToken: kcHeadATok })),
+        await getExport(buildTestRequest(`/api/reports/export?type=assets_by_unit&format=xlsx&unitId=${missingUnitId}`, { cookieToken: kcHeadATok })),
+      ],
+    ];
+    for (const [crossRes, missingRes] of filterPairs) {
+      expect(crossRes.status).toBe(403);
+      expect(missingRes.status).toBe(403);
+      expect(await crossRes.text()).toBe(await missingRes.text());
+    }
 
     // 4. List endpoints never leak Branch B records to Branch A
     const [lkA, reqsA, dmgsA, maintsA, dashA] = await Promise.all([
