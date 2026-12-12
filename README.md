@@ -1,20 +1,29 @@
 # Sistem Informasi Manajemen Aset (SIM Aset) — PT Bank Aceh Syariah
 
-Aplikasi web terintegrasi untuk pencatatan, pemantauan kondisi & QR code, persetujuan berjenjang ketat (Segregation of Duties), pemeliharaan, perhitungan penyusutan metode garis lurus, dan pelaporan aset (PDF/Excel) pada **PT Bank Aceh Syariah**.
+Aplikasi web terintegrasi untuk pencatatan, pemantauan kondisi & QR code berfoto, isolasi data multi-cabang/KCP, persetujuan berjenjang ketat 1 & 2 tahap (Segregation of Duties), pemeliharaan, perhitungan penyusutan metode garis lurus, dan pelaporan aset (PDF/Excel) pada **PT Bank Aceh Syariah**.
 
-## Arsitektur & Teknologi
+## Fitur Utama & Arsitektur (v2.0.0)
 
-- **Framework:** Next.js `15.5.29` (App Router, TypeScript strict), React 19, Tailwind CSS v4
+- **Framework & Runtime:** Next.js `15.5.29` (App Router, `output: "standalone"`, TypeScript strict), React 19, Tailwind CSS v4, `sharp` `0.35.6`
 - **Database:** PostgreSQL 17+ dengan Prisma ORM `6.8.2`
-- **Keamanan:**
-  - Password hashing `scrypt` dengan parameter tersemat (`N=16384,r=8,p=1`), perbandingan `timingSafeEqual`, serta dummy hash pada login gagal untuk mencegah enumerasi akun
-  - Sesi tersimpan di PostgreSQL (`sessions`) dengan pencabutan melalui `UPDATE revoked_at` (tanpa hak `DELETE`)
-  - Perlindungan CSRF pada semua endpoint mutasi (validasi header `Origin`/`Host` + `Content-Type: application/json`, cookie `HttpOnly; SameSite=Lax; Secure` di produksi)
-  - Pemisahan role database: role migrasi (pemilik skema) vs role aplikasi terbatas `asset_bank_app` (`SELECT/INSERT/UPDATE` pada tabel operasional; hanya `SELECT/INSERT` pada `audit_logs`, tanpa `DELETE`/`TRUNCATE`/DDL)
-  - Log audit `audit_logs` bersifat *append-only* yang ditegakkan dengan trigger PostgreSQL `BEFORE UPDATE OR DELETE` dan `BEFORE TRUNCATE`
-  - Pemindaian QR publik (`/scan/[qrToken]` & `/api/scan/[qrToken]`) hanya mengembalikan 5 field whitelist (`assetCode`, `name`, `categoryName`, `condition`, `status`) beserta foto aset privat (`/api/scan/[qrToken]/photo`), menggunakan token acak 192-bit CSPRNG, anti-enumerasi 404 identik, dan rate limit 30 req/menit per IP
-  - Foto aset divalidasi batas ukuran `<= 2 MB` langsung di level stream request (sebelum buffer memori), validasi *magic bytes* (JPEG/PNG/WebP; menolak SVG dan ekstensi palsu), proteksi *decompression bomb* (`limitInputPixels: 25 MP`), diproses ulang via `sharp` menjadi WebP tanpa metadata EXIF/GPS, disimpan dengan nama acak di luar `public/` (`UPLOAD_DIR`), dan disajikan melalui route aplikasi dengan header `X-Content-Type-Options: nosniff`
-  - Ekspor Excel (`.xlsx`) menerapkan proteksi *formula injection* (`=`, `+`, `-`, `@`, `\t`, `\r`) dan pencatatan `REPORT_EXPORTED` di `audit_logs`
+- **Hierarki Unit & Isolasi Antarcabang:**
+  - Mendukung `KANTOR_PUSAT` → `DIVISI` serta `KANTOR_CABANG` → `KCP` (*Kantor Cabang Pembantu*).
+  - Seluruh akses data (aset, pengguna, pengajuan, laporan kerusakan, pemeliharaan, dasbor, laporan, ekspor, dan `audit_logs`) dibatasi melalui helper scope terpusat (`src/application/scope/branch-scope.ts`). Pengguna Cabang A tidak dapat mengakses data Cabang B baik lewat UI, API ID langsung (`404` anti-enumerasi identik), filter query, maupun ekspor (`403` identik).
+- **10 Peran & Tata Kelola Akun:**
+  - **Kantor Pusat:** `ADMIN_ASET`, `KEPALA_BAGIAN`, `AUDITOR`, `KASIE_UMUM`, `KASIE_OPERASIONAL`, `STAF_UNIT`.
+  - **Cabang & KCP:** `ADMIN_CABANG`, `KEPALA_CABANG`, `KASIE_UMUM`, `KASIE_OPERASIONAL`, `KEPALA_KCP`, `STAF_KCP`.
+  - Partial unique index PostgreSQL menjamin 1 `ADMIN_CABANG` aktif dan 1 `KEPALA_CABANG` aktif per cabang, serta maks. 1 `KEPALA_KCP` aktif dan 1 `STAF_KCP` aktif per KCP. Pergantian pejabat menggunakan status `MENUNGGU_AKTIVASI` (tidak bisa login) dan transisi atomik oleh Admin Pusat/CLI (`USER_ACTIVATED`) tanpa memutus pengajuan berjalan.
+- **Alur Persetujuan 1 & 2 Tahap (Segregation of Duties):**
+  - **KCP (2 Tahap):** Laporan kerusakan & permintaan pemeliharaan dari `STAF_KCP` → disetujui `KEPALA_KCP` (Tahap 1) → diteruskan ke antrean `KASIE_UMUM` cabang induk (Tahap 2, menampilkan unit KCP, nama Staf KCP, dan nama Kepala KCP + catatan) → dieksekusi `ADMIN_CABANG`.
+  - **Cabang & Kantor Pusat (1 Tahap):** Kerusakan & pemeliharaan disetujui salah satu dari `KASIE_UMUM` atau `KASIE_OPERASIONAL`; **Mutasi** & **Penghapusan** disetujui kepala (`KEPALA_CABANG` di cabang/KCP, `KEPALA_BAGIAN` di pusat). Pemeliharaan preventif `TERJADWAL` tetap dijadwalkan langsung oleh `ADMIN_ASET`/`ADMIN_CABANG`.
+  - Seluruh transisi memakai *atomic compare-and-swap* (`409 Conflict` saat konkurensi) dan constraint DB anti-self-approval (`reviewer ≠ requester`, `stage2 ≠ stage1`, `executor ≠ reviewer`).
+- **Foto Aset Aman & Scan QR Publik:**
+  - Unggah foto (`ADMIN_ASET`/`ADMIN_CABANG`) menolak payload `> 2 MB` langsung di level stream (`413`), memvalidasi *magic bytes* (JPEG/PNG/WebP; menolak SVG & ekstensi palsu), melindungi *decompression bomb* (`limitInputPixels: 25 MP`), menghapus metadata EXIF/GPS & mengonversi ke WebP via `sharp`, menyimpan di luar `public/` (`UPLOAD_DIR`) dengan nama acak 32-hex, menghapus file lama saat ganti foto, dan mencatat `ASSET_PHOTO_UPDATED`.
+  - Pemindaian QR publik (`/scan/[qrToken]`, `/api/scan/[qrToken]`, `/api/scan/[qrToken]/photo`) hanya menampilkan 5 field whitelist (`assetCode`, `name`, `categoryName`, `condition`, `status`) beserta foto aset (atau placeholder jika kosong), menggunakan token acak 192-bit CSPRNG, anti-enumerasi `404` identik, dan rate limit `30 req/menit/IP`.
+- **Tampilan Responsif Otomatis & Paginasi Sisi Server:**
+  - Layout seragam (`PageContainer`, `PageHeader`, `SummaryStatGrid`, `PaginationBar`), paginasi sisi server (`pageSize <= 100`) pada `/assets`, `/requests`, `/reports`, dan `/audit-logs`, filter ringkas + tabel header sticky, serta penyesuaian otomatis di 5 viewport (`360×640`, `390×844`, `768×1024`, `1366×768`, `1920×1080`) dengan drawer mobile aksesibel (`Esc`/tap luar), target sentuh `>= 44×44px`, font input `>= 16px` di HP, dan `@media print` label QR serta ekspor PDF/Excel tetap utuh.
+- **Keamanan Inti Lainnya:**
+  - Password hashing `scrypt` (`N=16384,r=8,p=1`), `timingSafeEqual`, dummy hash saat gagal login; sesi server-backed dicabut lewat `UPDATE revoked_at`; CSRF `Origin`/`Host` + `Content-Type`; role DB terbatas `asset_bank_app` tanpa `DELETE`/`TRUNCATE`/DDL; `audit_logs` *append-only* ber-trigger PostgreSQL; ekspor Excel berproteksi *formula injection* (`=`, `+`, `-`, `@`, `\t`, `\r`).
 
 ---
 
@@ -224,103 +233,48 @@ Jalankan container menggunakan `docker-compose.prod.yml` (`mem_limit: 768m`, `NO
 ```bash
 SIM_ASET_IMAGE=sim-aset-bank-aceh:v2.0.0 docker compose -f docker-compose.prod.yml up -d
 ```
-Verifikasi container sehat, `sharp` berfungsi di image Linux, dan port tidak terekspos ke `0.0.0.0`:
+Verifikasi container sehat, `sharp` native Linux berfungsi tanpa error glibc/musl, dan port tidak terekspos ke `0.0.0.0`:
 ```bash
 docker compose -f docker-compose.prod.yml ps
 docker exec sim-aset-app node -e "const sharp = require('sharp'); console.log('sharp ok:', sharp.versions);"
-ss -tlnp | grep 3000   # Pastikan hanya 127.0.0.1:3000 (atau tidak di-publish bila via jaringan Traefik)
+ss -tlnp | grep 3000   # Wajib hanya 127.0.0.1:3000 (tidak terbuka ke internet publik)
 ```
+> **Peringatan Privasi Operasional Foto Aset:** Foto yang diunggah `ADMIN_ASET`/`ADMIN_CABANG` ditampilkan pada halaman verifikasi QR publik (`/scan/[qrToken]`). Pastikan foto **hanya memperlihatkan perangkat/objek aset** — jangan memotret layar login, monitor aktif, ruangan sensitif/brankas terbuka, atau dokumen nasabah.
 
-### Langkah 6 — Reverse Proxy HTTPS (Dokploy/Traefik atau Cloudflare Tunnel)
-Pastikan port aplikasi (`3000`) **tidak terbuka langsung ke internet** (firewall `ufw` hanya izinkan SSH/HTTPS sesuai kebijakan):
-- **Opsi A — Dokploy / Traefik:** hubungkan service `sim-aset` ke `dokploy-network`, hapus mapping `ports: 127.0.0.1:3000:3000`, dan aktifkan label Traefik HTTPS Let's Encrypt (contoh ada di `docker-compose.prod.yml`).
-- **Opsi B — Cloudflare Tunnel (`cloudflared`):** arahkan ingress hostname HTTPS ke `http://127.0.0.1:3000` tanpa membuka port masuk sama sekali di firewall server.
-- **Opsi C — Nginx / Caddy:** contoh konfigurasi tersedia di bawah.
+### Langkah 6 — Publikasi HTTPS via Cloudflare Tunnel (`cloudflared`)
+Pastikan port aplikasi (`3000`) **tidak terbuka langsung ke internet** (firewall `ufw` tidak membuka port `3000` untuk publik):
+1. Pasang `cloudflared` di server Debian dan buat tunnel terkelola (Zero Trust / `cloudflared tunnel create`).
+2. Arahkan *public hostname* HTTPS pada konfigurasi tunnel ke layanan lokal `http://127.0.0.1:3000`:
+   ```yaml
+   tunnel: <TUNNEL_ID_ANDA>
+   credentials-file: /etc/cloudflared/<TUNNEL_ID_ANDA>.json
+
+   ingress:
+     - hostname: aset.contoh-bank.id
+       service: http://127.0.0.1:3000
+     - service: http_status:404
+   ```
+3. Jalankan `cloudflared` sebagai service systemd (`sudo cloudflared service install` / `systemctl enable --now cloudflared`), dan pastikan `TRUST_PROXY="true"` serta `APP_URL="https://aset.contoh-bank.id"` di `.env.production` agar header `CF-Connecting-IP` dan `X-Forwarded-Proto` terbaca akurat.
+4. *(Alternatif lokal bila tidak memakai Cloudflare Tunnel: konfigurasi Nginx atau Caddy di bawah juga didukung.)*
 
 ### Langkah 7 — Jadwalkan Backup Harian (`pg_dump` + `UPLOAD_DIR`) & Uji Restore
 Pasang cron harian (mis. pukul `02:00 WIB`) untuk membuat backup berpasangan `pg_dump` (`asset_bank_prod`) + arsip `tar.gz` direktori `/var/lib/sim-aset/asset-photos` ke penyimpanan terpisah terenkripsi, lalu jadwalkan **uji restore bulanan** ke database sementara `asset_bank_restore_test` (langkah lengkap ada pada bagian Prosedur Backup & Restore di bawah).
 
 ### Langkah 8 — Uji Penerimaan Produksi (Smoke Check Pasca-Deploy)
 1. Buka `https://<APP_URL>/login`: pastikan kotak akun dummy **tidak muncul**, sertifikat HTTPS valid, dan header `Strict-Transport-Security` + `X-Content-Type-Options: nosniff` aktif.
-2. Uji login 4 peran utama (mis. `ADMIN_ASET`, `KEPALA_BAGIAN`/`KEPALA_CABANG`, `ADMIN_CABANG`/`KASIE_UMUM`, dan `AUDITOR`) serta verifikasi logout segera mencabut sesi.
+2. Uji login 4 peran utama (`ADMIN_ASET`, `KEPALA_BAGIAN`/`KEPALA_CABANG`, `ADMIN_CABANG`/`KASIE_UMUM`, dan `AUDITOR`) serta verifikasi logout segera mencabut sesi.
 3. Unggah 1 foto aset uji, lalu pindai label QR menggunakan **kamera HP fisik (Android & iOS) melalui HTTPS** ke `/scan` dan `/scan/[qrToken]` — pastikan kamera menyala, foto aset tampil bersih, dan hanya 5 field publik yang terlihat saat belum login.
 
 ---
 
-## Urutan Deployment Produksi / Server
-
-Ikuti urutan langkah berikut secara berurutan pada server produksi (HTTPS):
-
-### 1. Siapkan Database, Enkripsi TLS (`sslmode`), & Pembatasan Jaringan PostgreSQL
-- Buat database `asset_bank` di PostgreSQL.
-- **Pembatasan Port DB:** Batasi port PostgreSQL (`5432`) hanya ke `127.0.0.1` atau jaringan LAN/VLAN internal aplikasi (jangan pernah mengekspos port `5432` ke internet publik). Atur `listen_addresses` pada `postgresql.conf`, aturan firewall (`ufw`/`nftables`), dan `pg_hba.conf` dengan autentikasi `scram-sha-256`.
-- **Saran `sslmode` untuk Koneksi DB di Luar Host yang Sama:** Apabila server aplikasi dan server PostgreSQL berada di host terpisah (LAN/VLAN internal maupun antar-server), aktifkan TLS pada PostgreSQL (`ssl = on`, aturan `hostssl` di `pg_hba.conf`) dan tambahkan parameter `sslmode` pada `DATABASE_URL` dan `MIGRATION_DATABASE_URL`:
-  - Minimum (enkripsi transport wajib): `?sslmode=require`
-  - Direkomendasikan (mencegah MITM dengan verifikasi sertifikat CA & hostname): `?sslmode=verify-full&sslrootcert=/etc/ssl/certs/pg-ca.crt`
-  - Contoh placeholder: `postgresql://APP_USER:APP_PASSWORD@DB_HOST:5432/asset_bank?sslmode=verify-full&sslrootcert=/etc/ssl/certs/pg-ca.crt`
-
-### 2. Jalankan Migrasi Menggunakan Role Pemilik Skema (`MIGRATION_DATABASE_URL`)
-```bash
-bun install --frozen-lockfile
-bun run db:generate
-bun run db:migrate
-```
-*(Prisma memakai `directUrl = env("MIGRATION_DATABASE_URL")` untuk DDL, trigger append-only `audit_logs`, dan constraint SoD.)*
-
-### 3. Terapkan Role Database Terbatas (`asset_bank_app`)
-Buat user PostgreSQL `asset_bank_app` dengan password kuat, lalu jalankan skrip pemberian hak terbatas (`prisma/setup-app-role.sql`):
-```bash
-bun run db:setup-roles
-```
-Ringkasan hak `asset_bank_app`:
-- Tabel operasional (`units`, `locations`, `asset_categories`, `users`, `sessions`, `assets`, `damage_reports`, `asset_requests`, `asset_mutations`, `maintenance_records`): `SELECT`, `INSERT`, `UPDATE` (tanpa `DELETE`, `TRUNCATE`, DDL).
-- Tabel `audit_logs`: **hanya `SELECT` dan `INSERT`** (tanpa `UPDATE`, `DELETE`, `TRUNCATE`).
-
-### 4. Buat Unit Awal & Akun Privileged Melalui CLI (Bukan Seed Dummy!)
-> **Penting:** `prisma/seed.ts` **otomatis diblokir** ketika `NODE_ENV=production` (kecuali `ALLOW_DEMO_SEED=true` disetel secara eksplisit untuk lingkungan demo/staging). Jangan pernah menggunakan password dummy dari seed di server produksi.
-
-Buat akun privileged (`ADMIN_ASET`, `KEPALA_BAGIAN`, `AUDITOR`) dengan password kuat (minimal 10 karakter, kombinasi huruf besar, huruf kecil, angka, dan simbol) melalui CLI resmi:
-```bash
-bun run user:privileged --action create \
-  --nip 198501012010011001 \
-  --name "Nama Kepala Bagian" \
-  --email kabag@contoh-bank.id \
-  --role KEPALA_BAGIAN \
-  --unit-code KP-UMUM \
-  --password "<GANTI_PASSWORD_KUAT>"
-```
-Perintah lain yang didukung CLI (`--action`): `set-role`, `deactivate`, `activate`. Setiap perubahan dicatat ke `audit_logs`.
-
-### 5. Build, Verifikasi `sharp` di Linux Produksi, & Penyimpanan Persisten `UPLOAD_DIR`
-- **Instalasi & Verifikasi `sharp` pada Linux Server:**
-  - `next.config.ts` sudah menyetel `serverExternalPackages: ["sharp"]` agar binary native `libvips` tidak di-bundle oleh Next.js.
-  - Jalankan `bun install --frozen-lockfile` langsung pada mesin target Linux (atau image container Linux target) agar binary native `@img/sharp-linux-x64` / `@img/sharp-linux-arm64` yang sesuai terpasang. Jangan menyalin folder `node_modules` dari Windows/macOS ke server Linux.
-  - Verifikasi sebelum menyalakan server produksi:
-    ```bash
-    bun -e "import sharp from 'sharp'; console.log('sharp', sharp.versions);"
-    ```
-    Pastikan output mencetak versi `vips` tanpa error `Could not load the "sharp" module` atau `glibc`/`musl` mismatch (di Alpine/musl, pastikan `@img/sharp-linuxmusl-*` terpasang; di Debian/Ubuntu glibc, `@img/sharp-linux-*`).
-- **Penyimpanan Persisten `UPLOAD_DIR`:**
-  - Arahkan `UPLOAD_DIR` ke direktori/volume persisten di luar folder build/container (mis. `/var/lib/sim-aset/asset-photos`) dengan kepemilikan user proses aplikasi (`chmod 750`, jangan pernah taruh di dalam `public/`).
-  - Cek kebocoran file yatim & kapasitas disk secara berkala (aplikasi otomatis menghapus file lama ketika foto diganti).
-- **Peringatan Privasi Operasional Foto Aset:**
-  - Foto aset yang diunggah oleh `ADMIN_ASET` / `ADMIN_CABANG` **ditampilkan pada halaman verifikasi QR publik (`/scan/[qrToken]`)**.
-  - Pastikan foto **hanya memperlihatkan perangkat/objek aset** — jangan memotret layar login, dashboard/monitor aktif, ruangan sensitif/brankas terbuka, dokumen nasabah, atau data rahasia bank.
-
-### 6. Jalankan Aplikasi dengan Role `asset_bank_app`
-Pastikan `DATABASE_URL` pada environment runtime menunjuk ke user **`asset_bank_app`** dan `NODE_ENV=production`:
-```bash
-bun run build
-NODE_ENV=production bun run start
-```
-Pada mode `NODE_ENV=production`:
-- Kotak petunjuk akun dummy pada halaman `/login` otomatis disembunyikan.
-- Cookie sesi menyalakan atribut `Secure` (wajib HTTPS).
-- Header `Strict-Transport-Security` (`HSTS`) aktif otomatis.
+### Referensi Ringkas Hak Role `asset_bank_app` & TLS PostgreSQL
+- **Hak minimal `asset_bank_app`:** `SELECT`, `INSERT`, `UPDATE` pada tabel operasional (`units`, `locations`, `asset_categories`, `users`, `sessions`, `assets`, `damage_reports`, `asset_requests`, `asset_mutations`, `maintenance_records`); **hanya `SELECT` dan `INSERT`** pada `audit_logs` (tanpa `UPDATE`, `DELETE`, `TRUNCATE`, atau DDL).
+- **TLS `sslmode` (bila DB berada di host berbeda):** minimum `?sslmode=require`, direkomendasikan `?sslmode=verify-full&sslrootcert=/etc/ssl/certs/pg-ca.crt`.
+  Contoh placeholder: `postgresql://APP_USER:APP_PASSWORD@DB_HOST:5432/asset_bank_prod?sslmode=verify-full&sslrootcert=/etc/ssl/certs/pg-ca.crt`
 
 ---
 
-## Konfigurasi Reverse Proxy HTTPS
+## Alternatif Reverse Proxy HTTPS (Nginx / Caddy)
 
 ### Contoh Nginx
 ```nginx
