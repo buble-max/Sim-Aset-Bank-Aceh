@@ -1,8 +1,8 @@
 # Dokumen Desain — Sistem Informasi Manajemen Aset Berbasis Web PT Bank Aceh Syariah
 
 **Judul Proyek:** Rancang Bangun Sistem Informasi Manajemen Aset Berbasis Web pada PT Bank Aceh Syariah untuk Pencatatan, Pemantauan, dan Pelaporan Aset Secara Terintegrasi  
-**Tanggal:** 2026-12-10  
-**Status:** Final (Disetujui dengan Revisi Keamanan & Audit)  
+**Tanggal:** 2026-12-10 (Revisi v2: 2026-12-12 — Multi-Cabang, KCP, 10 Peran, Persetujuan 2-Tahap KCP, Foto Aset Aman, & Penyeragaman Layout)  
+**Status:** Disetujui (Fase 1 Task 1–10 Selesai; Fase 2 Task 11–16 Disetujui dengan Revisi Handoff & Aktivasi)  
 **Ukuran Pekerjaan:** Proyek Penuh (Full-Stack Web Application — Siap Produksi)  
 **Lokasi Proyek:** `D:\Project ibul\Project_magang\Projek`  
 **Database Target:** PostgreSQL 17 — database `asset_bank` (`DATABASE_URL` diatur sepenuhnya melalui `.env`)
@@ -26,8 +26,9 @@ PT Bank Aceh Syariah membutuhkan sistem terintegrasi berbasis web untuk menggant
 
 ### Non-Goals (Di Luar Ruang Lingkup — Keputusan Pengguna)
 - **Tidak terintegrasi** dengan sistem *core banking* maupun sistem akuntansi/GL.
-- **Tidak mencakup** seluruh cabang provinsi pada tahap awal — cakupan awal difokuskan pada **Kantor Pusat dan/atau 1 Kantor Cabang**.
+- **Tidak mencakup** seluruh cabang provinsi secara operasional langsung pada data awal — data contoh (dummy) mencakup **1 Kantor Pusat (dengan divisi) dan 2 Kantor Cabang yang masing-masing memiliki 1 KCP** untuk memverifikasi isolasi antarcabang dan alur persetujuan KCP.
 - **Tidak mencakup** aplikasi mobile native (iOS/Android); pemindaian QR berjalan di browser mobile responsif (HTTPS).
+- **Tidak mencakup** unggahan dokumen/lampiran biner umum (PDF/Word/multi-file); unggahan biner **hanya** untuk **1 foto identifikasi visual per aset** dengan re-encoding server-side ketat.
 - **Tidak menggunakan data asli Bank Aceh Syariah** — seluruh data awal murni **data contoh (dummy)**.
 
 ### Anti-Goals (Kegagalan Meskipun Teknis Berjalan)
@@ -274,3 +275,129 @@ Empat peran pengguna dengan prinsip *least privilege* dan pemisahan tugas ketat:
 - **TDD (`test-driven-development`):** Seluruh modul domain di `src/domain/` (`depreciation.ts`, `asset-code.ts`, `workflow.ts`, `rbac.ts`, `asset-diff.ts`, `password-policy.ts`) dan guard keamanan (`csrf.ts`, `rate-limit.ts`) dibangun dengan siklus Red-Green-Refactor menggunakan `bun test`.
 - **Integration & DB Trigger Verification:** Verifikasi langsung bahwa `UPDATE` dan `DELETE` pada `audit_logs` ditolak oleh trigger PostgreSQL, dan constraint `reviewed_by_id <> requested_by_id` aktif di DB.
 - **E2E (`webapp-testing`):** Verifikasi alur lengkap di browser menggunakan Playwright untuk ke-4 peran, scan QR publik vs login, persetujuan berjenjang ketat, penyusutan, dan ekspor PDF/Excel.
+
+---
+
+## 11. Revisi v2 — Multi-Cabang & KCP, Peran Cabang, Alur Persetujuan 2-Tahap, Foto Aset, & Penyeragaman Layout
+
+Bagian ini melengkapi (secara *additive* dan kompatibel ke belakang) Bagian 1–10 untuk cakupan **Task 11 s.d. Task 16**. Seluruh perubahan skema database bersifat **aditif** (migrasi baru tanpa mengubah migrasi lama) dan tetap menegakkan hak minimal role aplikasi `asset_bank_app` serta trigger *append-only* pada `audit_logs`.
+
+### 11.1 Penyeragaman Layout Halaman (`Daftar Aset` & `Laporan & Ekspor`)
+1. **Komponen Layout Seragam (`PageContainer` & `PageHeader`):**
+   - Seluruh halaman terproteksi (`/`, `/assets`, `/assets/[id]`, `/requests`, `/maintenance`, `/reports`, `/master`, `/audit-logs`) menggunakan komponen bersama `PageContainer` dan `PageHeader` (judul, subjudul kontekstual scope unit/cabang, serta slot aksi utama di kanan) sehingga lebar kontainer, jarak vertikal, dan hierarki tipografi seragam.
+2. **Halaman Daftar Aset (`/assets`):**
+   - **Kartu Ringkasan Horizontal:** Grid horizontal (`grid-cols-2 lg:grid-cols-4`) menampilkan metrik ringkas sesuai filter & scope pengguna (Total Aset, Kondisi Baik/Aktif, Perlu Perhatian/Perbaikan, Total Nilai Buku).
+   - **Toolbar Filter Ringkas & Dapat Dilipat:** Satu baris utama (pencarian cepat + filter utama + tombol *Filter Lanjutan* / *Collapsible Panel* pada layar sempit/sedang + tombol *Reset Filter*) sehingga tidak memanjang ke bawah.
+   - **Tabel Terpaginasi dengan Header Sticky:** Paginasi terkontrol (`10` / `20` / `50` baris per halaman, navigasi halaman, indikator jumlah baris) di dalam area scroll vertikal berbatas dengan `<thead class="sticky top-0 z-10">`.
+3. **Halaman Laporan & Ekspor (`/reports`):**
+   - **Laporan Berbasis Tab Horizontal:** 4 laporan utama disajikan dalam tab horizontal (`Daftar Aset per Unit`, `Rekap Kondisi`, `Mutasi & Pemeliharaan`, `Penyusutan Garis Lurus`) — bukan bagian yang menumpuk ke bawah. Pada tab *Mutasi & Pemeliharaan*, tersedia filter/sub-tab *Semua / Mutasi / Pemeliharaan* agar tetap ringkas.
+   - **Kartu Ringkasan Horizontal:** Grid 3–4 kartu KPI ringkasan tepat di atas tabel laporan (menyesuaikan tab laporan aktif).
+   - **Filter Satu Baris & Aksi Ekspor Terintegrasi:** Filter laporan ringkas dalam satu baris (collapsible di HP), tombol *Unduh PDF* & *Unduh Excel* terpasang di header/bar kontrol.
+   - **Tabel Terpaginasi & Header Sticky:** Menampilkan paginasi dan header sticky agar nyaman pada viewport desktop **`1366×768`** maupun layar HP (**`375×812`**) tanpa scroll halaman berlebihan atau overflow horizontal.
+
+### 11.2 Hierarki Unit (`KCP`) & Isolasi Data Antarcabang (Anti-IDOR)
+1. **Tipe Unit Baru (`UnitType`):**
+   - Enum `UnitType` ditambah nilai **`KCP`** (*Kantor Cabang Pembantu*) di samping `KANTOR_PUSAT`, `KANTOR_CABANG`, dan `DIVISI`.
+   - Aturan hierarki (maksimal 1 tingkat induk–anak):
+     - `KANTOR_PUSAT` → anak bertipe `DIVISI` (`parentUnitId = KP.id`).
+     - `KANTOR_CABANG` → anak bertipe `KCP` (`parentUnitId = KC.id`).
+     - Unit bertipe `KCP` **wajib** memiliki `parentUnitId` yang merujuk ke unit bertipe `KANTOR_CABANG`.
+2. **Resolver Scope Terpusat (`src/application/scope/branch-scope.ts`):**
+   - **Global (Seluruh Bank):** `ADMIN_ASET`, `KEPALA_BAGIAN`, `AUDITOR`.
+   - **Scope Kantor Pusat (`KP` + seluruh `DIVISI`):** `KASIE_UMUM` / `KASIE_OPERASIONAL` yang ditempatkan di `KANTOR_PUSAT` atau `DIVISI`.
+   - **Scope Cabang (`KC` + seluruh `KCP` di bawahnya):** `ADMIN_CABANG`, `KEPALA_CABANG`, `KASIE_UMUM` (Cabang), `KASIE_OPERASIONAL` (Cabang), serta `STAF_UNIT` di `KANTOR_CABANG`.
+   - **Scope Unit Tunggal:** `KEPALA_KCP` & `STAF_KCP` (hanya KCP tempat bertugas), serta `STAF_UNIT` di `DIVISI` (hanya divisinya).
+3. **Pencegahan IDOR Lintas Cabang:**
+   - Seluruh endpoint API (`assets`, `assets/[id]`, `assets/[id]/qr`, `assets/[id]/photo`, `users`, `users/[id]`, `requests`, `requests/[id]/*`, `damage-reports`, `damage-reports/[id]/*`, `maintenance`, `maintenance/[id]`, `lookups`, `dashboard`, `reports`, `reports/export`, `audit-logs`, `scan/lookup`) **wajib** mengevaluasi scope cabang/unit pengguna di server sebelum mengembalikan atau memutasi data.
+   - Pengguna Cabang A yang mencoba mengakses/mengekspor/mengubah data Cabang B (atau KCP milik Cabang B) melalui parameter query (`?unitId=...`) maupun ID langsung wajib ditolak dengan **`403 Forbidden`** (sebelum kebocoran eksistensi data).
+
+### 11.3 Peran Baru, Kuota Akun Aktif, & Pemisahan Tugas Cabang
+1. **10 Peran Pengguna (`UserRole`):**
+   - **Peran Kantor Pusat / Eksisting:** `ADMIN_ASET`, `KEPALA_BAGIAN`, `AUDITOR`, `STAF_UNIT`.
+   - **Peran Baru (Cabang, KCP, & Seksi):** `ADMIN_CABANG`, `KASIE_UMUM`, `KASIE_OPERASIONAL`, `KEPALA_CABANG`, `KEPALA_KCP`, `STAF_KCP`.
+2. **Status Aktivasi Akun (`UserAccountStatus`) & Pergantian Pejabat Tanpa Kekosongan:**
+   - Kolom aditif pada `users`: `accountStatus` (`AKTIF` default | `MENUNGGU_AKTIVASI` | `NONAKTIF`), `createdById` (nullable FK → `users.id`), `activatedById` (nullable FK → `users.id`), `activatedAt` (nullable).
+   - Hanya akun dengan `accountStatus = AKTIF` dan `isActive = true` yang dapat login (akun `MENUNGGU_AKTIVASI` ditolak login).
+   - Akun **`KEPALA_CABANG`** dan **`KEPALA_KCP`** yang dibuat oleh `ADMIN_CABANG` otomatis berstatus **`MENUNGGU_AKTIVASI`** (`isActive = false`) dan **boleh berdampingan** dengan pejabat lama yang masih `AKTIF` (tanpa kekosongan jabatan).
+   - Saat **Admin Pusat (`ADMIN_ASET`)** atau CLI `scripts/manage-privileged-user.ts` mengaktifkan akun `KEPALA_CABANG`/`KEPALA_KCP` baru:
+     - Guard **aktivator ≠ pembuat akun** (`activatedById <> createdById`) ditegakkan di domain, API, dan DB constraint (`chk_users_activator_not_creator`).
+     - **Pejabat lama yang masih `AKTIF` otomatis dinonaktifkan** (`accountStatus = NONAKTIF`, `isActive = false`) dan **seluruh sesi aktifnya dicabut** (`UPDATE sessions SET revoked_at = NOW()`) dalam **satu transaksi DB atomik** yang sama.
+     - Pencatatan `USER_ACTIVATED` (dan `USER_DEACTIVATED` bila ada pejabat lama yang digantikan) ditulis ke `audit_logs` dengan `scopeUnitId` & `scopeBranchId` cabang terkait.
+   - Pengajuan yang sedang berjalan diarahkan ke **peran + unit**, bukan ke nama/ID orang tertentu, sehingga pergantian pejabat tidak membuat antrean pengajuan macet.
+3. **Partial Unique Indexes di PostgreSQL (Kuota Akun Aktif per Unit):**
+   - `uq_users_one_active_admin_cabang_per_unit`: maks **1** `ADMIN_CABANG` aktif per `KANTOR_CABANG` (`WHERE role = 'ADMIN_CABANG' AND account_status = 'AKTIF' AND is_active = true`).
+   - `uq_users_one_active_kepala_cabang_per_unit`: maks **1** `KEPALA_CABANG` aktif per `KANTOR_CABANG` (`WHERE role = 'KEPALA_CABANG' AND account_status = 'AKTIF' AND is_active = true`).
+   - `uq_users_one_active_kepala_kcp_per_unit`: maks **1** `KEPALA_KCP` aktif per `KCP` (`WHERE role = 'KEPALA_KCP' AND account_status = 'AKTIF' AND is_active = true`).
+   - `uq_users_one_active_staf_kcp_per_unit`: maks **1** `STAF_KCP` aktif per `KCP` (`WHERE role = 'STAF_KCP' AND account_status = 'AKTIF' AND is_active = true`).
+   - Karena indeks hanya berlaku untuk `account_status = 'AKTIF' AND is_active = true`, akun baru `MENUNGGU_AKTIVASI` dapat berdampingan dengan pejabat lama yang masih `AKTIF`.
+   - Validasi penempatan unit: `ADMIN_CABANG` & `KEPALA_CABANG` wajib pada `KANTOR_CABANG`; `KEPALA_KCP` & `STAF_KCP` wajib pada `KCP`.
+4. **Matriks Hak & Batasan `ADMIN_CABANG`:**
+   - **Boleh:**
+     - CRUD aset, edit non-mutasi (audit diff `ASSET_UPDATED`), cetak QR, unggah/ganti foto aset — **khusus untuk cabangnya dan KCP di bawahnya**.
+     - Membuat akun `KEPALA_CABANG` baru (status `MENUNGGU_AKTIVASI`) dan menonaktifkan `KEPALA_CABANG` lama di cabangnya (pergantian jabatan; otomatis mencabut sesi aktif pejabat lama).
+     - Membuat akun `KEPALA_KCP` baru (status `MENUNGGU_AKTIVASI`) dan menonaktifkan `KEPALA_KCP` lama pada KCP di bawah cabangnya.
+     - Membuat (langsung `AKTIF`), mengubah nama/penempatan KCP, mengaktifkan, dan menonaktifkan maks 1 `STAF_KCP` aktif per KCP di bawah cabangnya.
+     - Mengeksekusi pengajuan berstatus `DISETUJUI` dan mengelola pemeliharaan preventif `TERJADWAL` di scope cabangnya + KCP bawahannya.
+     - Melihat **Laporan & Ekspor (PDF/Excel)** serta **Log Audit** khusus cabangnya dan KCP di bawahnya.
+   - **Dilarang (`403 Forbidden`):**
+     - Membuat, mengaktifkan, mengubah, atau menonaktifkan `ADMIN_CABANG`, `ADMIN_ASET`, `AUDITOR`, `KEPALA_BAGIAN`, `KASIE_UMUM`, maupun `KASIE_OPERASIONAL` (akun `ADMIN_CABANG` hanya dibuat oleh `ADMIN_ASET` atau CLI; akun `KASIE_*`, `KEPALA_BAGIAN`, `AUDITOR`, `ADMIN_ASET` lewat CLI/seed).
+     - Mengubah peran atau menonaktifkan akunnya sendiri.
+     - Menyetujui/menolak pengajuan mana pun (*bukan approver*).
+     - Melihat atau mengakses aset, pengguna, pengajuan, laporan, maupun log audit milik Kantor Pusat atau cabang lain.
+5. **Scope Cabang pada `audit_logs` (Tetap Append-Only):**
+   - Tambah kolom aditif nullable pada `audit_logs`:
+     - `scope_unit_id` (`scopeUnitId`, FK → `units.id`): unit spesifik tempat aktivitas/entitas berada.
+     - `scope_branch_id` (`scopeBranchId`, FK → `units.id`): unit cabang induk (`KANTOR_CABANG` untuk Cabang/KCP; `KANTOR_PUSAT` untuk KP/Divisi).
+   - Helper `resolveAuditScope(prisma, unitId)` dipanggil pada setiap penulisan `audit_logs` agar kedua kolom terisi konsisten.
+   - Trigger `BEFORE UPDATE OR DELETE` dan `BEFORE TRUNCATE` pada `audit_logs` serta hak terbatas `asset_bank_app` (`SELECT, INSERT` saja) **tidak berubah sama sekali**.
+   - `ADMIN_CABANG` (dan `KEPALA_CABANG`) saat membuka `/api/audit-logs` hanya menerima baris dengan `scopeBranchId = user.branchId` (log Admin Pusat, log sistem global, dan log cabang lain disembunyikan penuh di server).
+   - Semua operasi akun (`USER_CREATED`, `USER_PENDING_ACTIVATION`, `USER_ACTIVATED`, `USER_ROLE_CHANGED`, `USER_DEACTIVATED`) wajib tercatat di `audit_logs` beserta `scopeUnitId` & `scopeBranchId` unit target.
+
+### 11.4 Alur Persetujuan Berjenjang Baru (1-Tahap & 2-Tahap KCP)
+Tabel penentuan penyetuju & eksekutor berdasarkan lokasi aset, pengaju, dan jenis pengajuan:
+
+| Asal Aset / Pengaju | Jenis Pengajuan / Laporan | Tahap 1 (Review) | Tahap 2 (Persetujuan Akhir) | Eksekutor |
+| :--- | :--- | :--- | :--- | :--- |
+| **KCP (`STAF_KCP`)** | Laporan Kerusakan (`damage_reports`) & Perbaikan/Pemeliharaan (`PERBAIKAN` / `PEMELIHARAAN`) | **`KEPALA_KCP`** (KCP yang sama) | **`KASIE_UMUM`** (Cabang induk) | **`ADMIN_CABANG`** (Cabang induk) |
+| **Cabang (`KANTOR_CABANG`)** | Laporan Kerusakan & Perbaikan/Pemeliharaan (`PERBAIKAN` / `PEMELIHARAAN`) | — *(1 tahap)* | **`KASIE_UMUM` atau `KASIE_OPERASIONAL`** (Cabang yang sama; salah satu cukup) | **`ADMIN_CABANG`** (Cabang yang sama) |
+| **Kantor Pusat (`KP`/`DIVISI`)** | Laporan Kerusakan & Perbaikan/Pemeliharaan (`PERBAIKAN` / `PEMELIHARAAN`) | — *(1 tahap)* | **`KASIE_UMUM` atau `KASIE_OPERASIONAL`** (Kantor Pusat; salah satu cukup) | **`ADMIN_ASET`** (Kantor Pusat) |
+| **Cabang / KCP** | **Mutasi (`MUTASI`)** & **Penghapusan (`PENGHAPUSAN`)** *(dalam scope cabang)* | — *(1 tahap)* | **`KEPALA_CABANG`** (Cabang induk) | **`ADMIN_CABANG`** (Cabang induk) |
+| **Kantor Pusat** *(atau mutasi lintas cabang)* | **Mutasi (`MUTASI`)** & **Penghapusan (`PENGHAPUSAN`)** | — *(1 tahap)* | **`KEPALA_BAGIAN`** (Kantor Pusat) | **`ADMIN_ASET`** (Kantor Pusat) |
+
+- **Status Workflow Baru (Aditif pada `RequestStatus`):**
+  - Alur 2-tahap KCP: `MENUNGGU_PERSETUJUAN_TAHAP_1` → *(disetujui `KEPALA_KCP`)* → `MENUNGGU_PERSETUJUAN_TAHAP_2` → *(disetujui `KASIE_UMUM` cabang induk)* → `DISETUJUI` → *(dieksekusi `ADMIN_CABANG`)* → `DIEKSEKUSI`. Penolakan di Tahap 1 maupun Tahap 2 mengunci status menjadi `DITOLAK`.
+  - Alur 1-tahap: `MENUNGGU_PERSETUJUAN` → `DISETUJUI` / `DITOLAK` → `DIEKSEKUSI`.
+- **Tampilan Antrean `KASIE_UMUM` Cabang:**
+  - Setiap pengajuan dari KCP pada daftar antrean `KASIE_UMUM` wajib menampilkan secara jelas: **unit KCP asal**, **nama `STAF_KCP` yang mengajukan**, serta **nama `KEPALA_KCP` yang menyetujui Tahap 1** beserta waktu dan catatan persetujuan Tahap 1.
+- **Aturan SoD & Constraint DB Tambahan:**
+  - `stage1_reviewed_by_id <> requested_by_id`
+  - `reviewed_by_id <> requested_by_id`
+  - `reviewed_by_id <> stage1_reviewed_by_id`
+  - `executed_by_id <> reviewed_by_id` dan `executed_by_id <> stage1_reviewed_by_id`
+  - Setiap transisi menggunakan *atomic compare-and-swap* (`UPDATE ... WHERE id = ? AND status = ?`) yang menolak `409 Conflict` pada konkurensi, dan menulis `audit_logs` pada tiap tahap (`REQUEST_STAGE1_APPROVED`, `REQUEST_STAGE1_REJECTED`, `REQUEST_APPROVED`, `REQUEST_REJECTED`, `REQUEST_EXECUTED`).
+
+### 11.5 Foto Aset & Tampilan pada Scan QR Publik (`/scan/[qrToken]`)
+1. **Kolom DB Aditif pada `assets`:**
+   - `photo_storage_key` (`String?`, nama file acak kriptografis 32-hex + `.webp`), `photo_mime_type` (`String?`), `photo_updated_at` (`DateTime?`).
+2. **Keamanan Unggahan Foto (`POST /api/assets/[id]/photo`):**
+   - Hanya `ADMIN_ASET` (global) dan `ADMIN_CABANG` (scope cabangnya + KCP bawahannya); wajib lolos CSRF `Origin`/`Host`.
+   - Format yang diizinkan: **JPEG, PNG, WebP** dengan ukuran maksimal **2 MB** (`2.097.152` byte).
+   - **Validasi Magic Bytes biner:** verifikasi header biner asli (`FF D8 FF` untuk JPEG, `89 50 4E 47 0D 0A 1A 0A` untuk PNG, `RIFF....WEBP` untuk WebP); **menolak SVG, HTML, atau file bermuka ganda** dengan `400 Bad Request`.
+   - **Re-encoding Server-Side (`sharp`):** auto-orientasi (`rotate()`), pengecilan ukuran proporsional (maks lebar/tinggi `1200px`, *withoutEnlargement*), konversi penuh ke `WebP` (kualitas `82`) sehingga seluruh **metadata EXIF, GPS, kamera, dan profil teks berbahaya terhapus total**.
+   - **Penyimpanan Privat & Operasional Backup:** file disimpan dengan nama acak kriptografis di luar folder `public/` (dikonfigurasi lewat `UPLOAD_DIR`, default `./storage/asset-photos`, bukan static public asset), dengan validasi path anti-traversal. Folder `UPLOAD_DIR` wajib ditempatkan pada **volume/penyimpanan persisten**, disertakan dalam panduan backup & checklist deploy di `README.md` (selain `pg_dump`), serta dilengkapi catatan operasional bahwa karena foto tampil di halaman `/scan/[qrToken]` publik, foto **hanya boleh memperlihatkan fisik perangkat** (tanpa layar login, interior ruangan sensitif, atau data rahasia).
+   - Setiap unggah/ganti foto mencatat `ASSET_PHOTO_UPDATED` di `audit_logs`.
+3. **Penyajian Foto & Halaman `/scan/[qrToken]`:**
+   - Route publik `GET /api/scan/[qrToken]/photo`: memakai **rate limiter yang sama** dengan scan publik (**30 req/menit per IP**), anti-enumerasi `404` identik bila token tidak valid/tidak ditemukan/tanpa foto, header `Content-Type: image/webp`, `X-Content-Type-Options: nosniff`, `Content-Disposition: inline`, dan `Cache-Control: private, max-age=300`.
+   - Route terautentikasi `GET /api/assets/[id]/photo`: memeriksa sesi & scope cabang/unit sebelum menyajikan foto (`403` untuk lintas cabang).
+   - Payload publik `/scan/[qrToken]` & `/api/scan/[qrToken]` tetap ketat: hanya **5 field inti** (`assetCode`, `name`, `categoryName`, `condition`, `status`) ditambah `hasPhoto` & `photoUrl` (`/api/scan/[qrToken]/photo` jika ada foto) — **nol data sensitif tambahan** (tanpa pemegang, unit/lokasi, maupun nilai finansial). Bila belum ada foto, ditampilkan placeholder visual bersih berikon Lucide.
+   - `prisma/seed.ts` menyertakan foto contoh dummy (dihasilkan sebagai WebP valid) untuk sampel aset.
+
+### 11.6 Data Seed Multi-Cabang & Strategi Pengujian v2
+- **Seed Dummy (`prisma/seed.ts`):** 1 Kantor Pusat (`KP` + `KP-UMUM`, `KP-TI`, `KP-OPS`), **2 Kantor Cabang** (`KC-BNA` dan `KC-LSM`), masing-masing dengan **1 KCP** (`KCP-LMN` di bawah `KC-BNA`, `KCP-KRU` di bawah `KC-LSM`), aset dummy dengan foto contoh, serta akun uji untuk seluruh 10 peran (termasuk akun di kedua cabang dan kedua KCP).
+- **Cakupan Pengujian Baru (TDD — `asset_bank_test`):**
+  - Isolasi antarcabang: aset, pengguna, pengajuan, laporan kerusakan, pemeliharaan, audit log (`scopeBranchId`), dan ekspor PDF/Excel (`KC-BNA` tidak dapat mengakses data `KC-LSM` baik lewat daftar maupun ID langsung).
+  - Partial unique index untuk `ADMIN_CABANG`, `KEPALA_CABANG`, `KEPALA_KCP`, dan `STAF_KCP`.
+  - Batas hak `ADMIN_CABANG` & siklus `MENUNGGU_AKTIVASI` oleh Admin Pusat.
+  - Alur persetujuan 2-tahap KCP (`STAF_KCP` → `KEPALA_KCP` → `KASIE_UMUM` cabang + informasi Kepala KCP & Staf KCP → `ADMIN_CABANG` eksekusi) serta 1-tahap Kasie (kerusakan/pemeliharaan Cabang & Pusat) vs Kepala (Mutasi & Penghapusan).
+  - Unggah foto (magic bytes, tolak SVG, batas 2 MB, hapus EXIF/GPS, rate limit route foto scan, placeholder, privasi 5 field + foto).
+  - E2E Playwright mencakup responsivitas layout `1366×768` dan layar HP `375×812` pada `/assets` & `/reports`, isolasi antarcabang, workflow KCP 2-tahap, batas `ADMIN_CABANG`, dan foto aset pada `/scan/[qrToken]`.
