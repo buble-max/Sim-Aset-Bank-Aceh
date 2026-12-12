@@ -13,9 +13,10 @@ describe("asset-code", () => {
     expect(() => formatAssetCode("ELK", 2026, 0)).toThrow();
   });
 
-  test("formats request numbers for MUTASI, PERBAIKAN, PENGHAPUSAN", () => {
+  test("formats request numbers for MUTASI, PERBAIKAN, PEMELIHARAAN, PENGHAPUSAN", () => {
     expect(formatRequestNumber("MUTASI", 2026, 1)).toBe("REQ-MUT-2026-0001");
     expect(formatRequestNumber("PERBAIKAN", 2026, 12)).toBe("REQ-PRB-2026-0012");
+    expect(formatRequestNumber("PEMELIHARAAN", 2026, 7)).toBe("REQ-PML-2026-0007");
     expect(formatRequestNumber("PENGHAPUSAN", 2026, 3)).toBe("REQ-HPS-2026-0003");
   });
 });

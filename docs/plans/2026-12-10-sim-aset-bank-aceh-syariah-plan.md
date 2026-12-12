@@ -486,18 +486,18 @@
   - `validateWorkflowTransitionV2(input)` yang menentukan alur `TWO_STAGE_KCP` vs `SINGLE_STAGE` dan memvalidasi peran penyetuju (Tahap 1 `KEPALA_KCP`, Tahap 2 `KASIE_UMUM`, Cabang/Pusat kerusakan & pemeliharaan `KASIE_UMUM`/`KASIE_OPERASIONAL` bukan kepala, Mutasi/Penghapusan `KEPALA_CABANG`/`KEPALA_BAGIAN`, eksekusi `ADMIN_CABANG`/`ADMIN_ASET`).
   - `resolveUserScope(prisma, user)` → `{ isGlobal, branchId, accessibleUnitIds }` & `resolveAuditScope(prisma, unitId)` → `{ scopeUnitId, scopeBranchId }`.
 
-- [ ] **Step 1: Tulis unit test gagal untuk semua aturan domain v2 (`tests/unit/domain/*.test.ts`)**
+- [x] **Step 1: Tulis unit test gagal untuk semua aturan domain v2 (`tests/unit/domain/*.test.ts`)**
   Cakup seluruh matriks 10 peran, hierarki `KCP → KANTOR_CABANG`, batas `ADMIN_CABANG` + `MENUNGGU_AKTIVASI`, alur 2-tahap KCP, alur Kasie Cabang/Pusat (memastikan `KEPALA_CABANG`/`KEPALA_BAGIAN` ditolak untuk perbaikan/pemeliharaan), dan Mutasi/Penghapusan oleh Kepala.
 
-- [ ] **Step 2: Jalankan unit test untuk verifikasi gagal (Red)**
+- [x] **Step 2: Jalankan unit test untuk verifikasi gagal (Red)**
   Run: `bun test tests/unit/domain` → Expected: FAIL.
 
-- [ ] **Step 3: Implementasikan modul domain murni (zero Next.js/Prisma imports di `src/domain/`) & `src/application/scope/branch-scope.ts`**
+- [x] **Step 3: Implementasikan modul domain murni (zero Next.js/Prisma imports di `src/domain/`) & `src/application/scope/branch-scope.ts`**
 
-- [ ] **Step 4: Jalankan unit test untuk verifikasi lulus (Green)**
+- [x] **Step 4: Jalankan unit test untuk verifikasi lulus (Green)**
   Run: `bun test tests/unit` → Expected: PASS.
 
-- [ ] **Step 5: Commit terpisah**
+- [x] **Step 5: Commit terpisah**
   Commit `feat(domain): implement v2 10-role RBAC, KCP hierarchy, branch SoD, 2-stage workflow state machine, and scope resolver`.
 
 ---

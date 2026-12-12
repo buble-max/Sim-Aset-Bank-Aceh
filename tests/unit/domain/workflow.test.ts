@@ -207,4 +207,187 @@ describe("validateWorkflowTransition (Strict Segregation of Duties)", () => {
     });
     expect(afterApprove.allowed).toBe(false);
   });
+
+  test("enforces 2-stage KCP approval (STAF_KCP -> KEPALA_KCP -> KASIE_UMUM -> ADMIN_CABANG)", () => {
+    expect(
+      validateWorkflowTransition({
+        action: "SUBMIT",
+        actorId: "u-staf-kcp",
+        actorRole: "STAF_KCP",
+        requestedById: "u-staf-kcp",
+        requestType: "PEMELIHARAAN",
+        assetUnitType: "KCP",
+        reason: "Servis berkala AC ruang layanan KCP",
+      })
+    ).toEqual({
+      allowed: true,
+      nextStatus: "MENUNGGU_PERSETUJUAN_TAHAP_1",
+      approvalFlow: "TWO_STAGE_KCP",
+    });
+
+    // Stage 1: only KEPALA_KCP
+    expect(
+      validateWorkflowTransition({
+        action: "APPROVE",
+        actorId: "u-kasie-umum",
+        actorRole: "KASIE_UMUM",
+        requestedById: "u-staf-kcp",
+        currentStatus: "MENUNGGU_PERSETUJUAN_TAHAP_1",
+        requestType: "PEMELIHARAAN",
+        assetUnitType: "KCP",
+      }).allowed
+    ).toBe(false);
+
+    expect(
+      validateWorkflowTransition({
+        action: "APPROVE",
+        actorId: "u-kepala-kcp",
+        actorRole: "KEPALA_KCP",
+        requestedById: "u-staf-kcp",
+        currentStatus: "MENUNGGU_PERSETUJUAN_TAHAP_1",
+        requestType: "PEMELIHARAAN",
+        assetUnitType: "KCP",
+      })
+    ).toEqual({ allowed: true, nextStatus: "MENUNGGU_PERSETUJUAN_TAHAP_2", stage: 1 });
+
+    // Stage 2: only KASIE_UMUM (cabang induk)
+    expect(
+      validateWorkflowTransition({
+        action: "APPROVE",
+        actorId: "u-kepala-cabang",
+        actorRole: "KEPALA_CABANG",
+        requestedById: "u-staf-kcp",
+        stage1ReviewedById: "u-kepala-kcp",
+        currentStatus: "MENUNGGU_PERSETUJUAN_TAHAP_2",
+        requestType: "PEMELIHARAAN",
+        assetUnitType: "KCP",
+      }).allowed
+    ).toBe(false);
+
+    expect(
+      validateWorkflowTransition({
+        action: "APPROVE",
+        actorId: "u-kasie-umum",
+        actorRole: "KASIE_UMUM",
+        requestedById: "u-staf-kcp",
+        stage1ReviewedById: "u-kepala-kcp",
+        currentStatus: "MENUNGGU_PERSETUJUAN_TAHAP_2",
+        requestType: "PEMELIHARAAN",
+        assetUnitType: "KCP",
+      })
+    ).toEqual({ allowed: true, nextStatus: "DISETUJUI", stage: 2 });
+
+    // Execute by ADMIN_CABANG
+    expect(
+      validateWorkflowTransition({
+        action: "EXECUTE",
+        actorId: "u-admin-cabang",
+        actorRole: "ADMIN_CABANG",
+        requestedById: "u-staf-kcp",
+        stage1ReviewedById: "u-kepala-kcp",
+        reviewedById: "u-kasie-umum",
+        currentStatus: "DISETUJUI",
+        requestType: "PEMELIHARAAN",
+        assetUnitType: "KCP",
+      })
+    ).toEqual({ allowed: true, nextStatus: "DIEKSEKUSI" });
+  });
+
+  test("enforces Kasie approval for branch/HQ PERBAIKAN/PEMELIHARAAN and Kepala approval for MUTASI/PENGHAPUSAN", () => {
+    expect(
+      validateWorkflowTransition({
+        action: "APPROVE",
+        actorId: "u-kasie-umum",
+        actorRole: "KASIE_UMUM",
+        requestedById: "u-admin-cabang",
+        currentStatus: "MENUNGGU_PERSETUJUAN",
+        requestType: "PERBAIKAN",
+        assetUnitType: "KANTOR_CABANG",
+      }).allowed
+    ).toBe(true);
+
+    expect(
+      validateWorkflowTransition({
+        action: "APPROVE",
+        actorId: "u-kasie-ops",
+        actorRole: "KASIE_OPERASIONAL",
+        requestedById: "u-admin-cabang",
+        currentStatus: "MENUNGGU_PERSETUJUAN",
+        requestType: "PEMELIHARAAN",
+        assetUnitType: "KANTOR_CABANG",
+      }).allowed
+    ).toBe(true);
+
+    expect(
+      validateWorkflowTransition({
+        action: "APPROVE",
+        actorId: "u-kepala-cabang",
+        actorRole: "KEPALA_CABANG",
+        requestedById: "u-admin-cabang",
+        currentStatus: "MENUNGGU_PERSETUJUAN",
+        requestType: "PERBAIKAN",
+        assetUnitType: "KANTOR_CABANG",
+      }).allowed
+    ).toBe(false);
+
+    expect(
+      validateWorkflowTransition({
+        action: "APPROVE",
+        actorId: "u-kasie-ops-hq",
+        actorRole: "KASIE_OPERASIONAL",
+        requestedById: "u-admin-hq",
+        currentStatus: "MENUNGGU_PERSETUJUAN",
+        requestType: "PERBAIKAN",
+        assetUnitType: "DIVISI",
+      }).allowed
+    ).toBe(true);
+
+    expect(
+      validateWorkflowTransition({
+        action: "APPROVE",
+        actorId: "u-kabag",
+        actorRole: "KEPALA_BAGIAN",
+        requestedById: "u-admin-hq",
+        currentStatus: "MENUNGGU_PERSETUJUAN",
+        requestType: "PERBAIKAN",
+        assetUnitType: "DIVISI",
+      }).allowed
+    ).toBe(false);
+
+    expect(
+      validateWorkflowTransition({
+        action: "APPROVE",
+        actorId: "u-kepala-cabang",
+        actorRole: "KEPALA_CABANG",
+        requestedById: "u-admin-cabang",
+        currentStatus: "MENUNGGU_PERSETUJUAN",
+        requestType: "MUTASI",
+        assetUnitType: "KANTOR_CABANG",
+      }).allowed
+    ).toBe(true);
+
+    expect(
+      validateWorkflowTransition({
+        action: "APPROVE",
+        actorId: "u-kasie-umum",
+        actorRole: "KASIE_UMUM",
+        requestedById: "u-admin-cabang",
+        currentStatus: "MENUNGGU_PERSETUJUAN",
+        requestType: "PENGHAPUSAN",
+        assetUnitType: "KCP",
+      }).allowed
+    ).toBe(false);
+
+    expect(
+      validateWorkflowTransition({
+        action: "APPROVE",
+        actorId: "u-admin-cabang",
+        actorRole: "ADMIN_CABANG",
+        requestedById: "u-staf-kcp",
+        currentStatus: "MENUNGGU_PERSETUJUAN",
+        requestType: "MUTASI",
+        assetUnitType: "KCP",
+      }).allowed
+    ).toBe(false);
+  });
 });

@@ -113,4 +113,156 @@ describe("validateAdminUserMutation (User Management SoD)", () => {
     });
     expect(selfDeactivate.allowed).toBe(false);
   });
+
+  test("enforces V2 10-role permissions matrix for branch and KCP roles", () => {
+    expect(canPerform("ADMIN_CABANG", "ASSET_CREATE")).toBe(true);
+    expect(canPerform("ADMIN_CABANG", "ASSET_VIEW_ALL")).toBe(false);
+    expect(canPerform("ADMIN_CABANG", "REQUEST_REVIEW")).toBe(false);
+    expect(canPerform("ADMIN_CABANG", "REQUEST_EXECUTE")).toBe(true);
+    expect(canPerform("ADMIN_CABANG", "AUDIT_VIEW")).toBe(true);
+    expect(canPerform("ADMIN_CABANG", "REPORT_EXPORT")).toBe(true);
+    expect(canPerform("ADMIN_CABANG", "MASTER_MANAGE")).toBe(false);
+
+    expect(canPerform("KEPALA_CABANG", "REQUEST_REVIEW")).toBe(true);
+    expect(canPerform("KEPALA_CABANG", "REQUEST_EXECUTE")).toBe(false);
+    expect(canPerform("KEPALA_CABANG", "AUDIT_VIEW")).toBe(true);
+    expect(canPerform("KEPALA_CABANG", "REPORT_EXPORT")).toBe(true);
+
+    expect(canPerform("KASIE_UMUM", "REQUEST_REVIEW")).toBe(true);
+    expect(canPerform("KASIE_UMUM", "REQUEST_EXECUTE")).toBe(false);
+    expect(canPerform("KASIE_OPERASIONAL", "REQUEST_REVIEW")).toBe(true);
+    expect(canPerform("KASIE_OPERASIONAL", "AUDIT_VIEW")).toBe(false);
+
+    expect(canPerform("KEPALA_KCP", "REQUEST_REVIEW")).toBe(true);
+    expect(canPerform("KEPALA_KCP", "REPORT_EXPORT")).toBe(false);
+    expect(canPerform("KEPALA_KCP", "AUDIT_VIEW")).toBe(false);
+
+    expect(canPerform("STAF_KCP", "REQUEST_SUBMIT")).toBe(true);
+    expect(canPerform("STAF_KCP", "DAMAGE_REPORT")).toBe(true);
+    expect(canPerform("STAF_KCP", "REQUEST_REVIEW")).toBe(false);
+    expect(canPerform("STAF_KCP", "REPORT_EXPORT")).toBe(false);
+    expect(canPerform("STAF_KCP", "AUDIT_VIEW")).toBe(false);
+  });
+
+  test("enforces ADMIN_CABANG user governance and MENUNGGU_AKTIVASI + activator !== creator rules", () => {
+    // ADMIN_CABANG creates KEPALA_CABANG & KEPALA_KCP -> MENUNGGU_AKTIVASI; STAF_KCP -> AKTIF
+    const createKc = validateAdminUserMutation({
+      actorId: "ac-1",
+      actorRole: "ADMIN_CABANG",
+      operation: "CREATE",
+      targetRole: "KEPALA_CABANG",
+      targetUnitInActorBranch: true,
+    });
+    expect(createKc).toEqual({ allowed: true, initialAccountStatus: "MENUNGGU_AKTIVASI" });
+
+    const createKkcp = validateAdminUserMutation({
+      actorId: "ac-1",
+      actorRole: "ADMIN_CABANG",
+      operation: "CREATE",
+      targetRole: "KEPALA_KCP",
+      targetUnitInActorBranch: true,
+    });
+    expect(createKkcp).toEqual({ allowed: true, initialAccountStatus: "MENUNGGU_AKTIVASI" });
+
+    const createStafKcp = validateAdminUserMutation({
+      actorId: "ac-1",
+      actorRole: "ADMIN_CABANG",
+      operation: "CREATE",
+      targetRole: "STAF_KCP",
+      targetUnitInActorBranch: true,
+    });
+    expect(createStafKcp).toEqual({ allowed: true, initialAccountStatus: "AKTIF" });
+
+    // ADMIN_CABANG blocked from creating other roles or out-of-branch users
+    for (const forbidden of [
+      "ADMIN_CABANG",
+      "ADMIN_ASET",
+      "AUDITOR",
+      "KEPALA_BAGIAN",
+      "KASIE_UMUM",
+      "KASIE_OPERASIONAL",
+      "STAF_UNIT",
+    ] as const) {
+      expect(
+        validateAdminUserMutation({
+          actorId: "ac-1",
+          actorRole: "ADMIN_CABANG",
+          operation: "CREATE",
+          targetRole: forbidden,
+          targetUnitInActorBranch: true,
+        }).allowed
+      ).toBe(false);
+    }
+
+    expect(
+      validateAdminUserMutation({
+        actorId: "ac-1",
+        actorRole: "ADMIN_CABANG",
+        operation: "CREATE",
+        targetRole: "STAF_KCP",
+        targetUnitInActorBranch: false,
+      }).allowed
+    ).toBe(false);
+
+    // ADMIN_CABANG cannot activate KEPALA_CABANG/KEPALA_KCP or modify own role
+    expect(
+      validateAdminUserMutation({
+        actorId: "ac-1",
+        actorRole: "ADMIN_CABANG",
+        operation: "ACTIVATE",
+        targetUserId: "kc-new",
+        existingTargetRole: "KEPALA_CABANG",
+        targetAccountStatus: "MENUNGGU_AKTIVASI",
+        targetCreatedById: "ac-1",
+        targetUnitInActorBranch: true,
+      }).allowed
+    ).toBe(false);
+
+    // ADMIN_CABANG CAN deactivate incumbent KEPALA_CABANG in own branch
+    expect(
+      validateAdminUserMutation({
+        actorId: "ac-1",
+        actorRole: "ADMIN_CABANG",
+        operation: "DEACTIVATE",
+        targetUserId: "kc-old",
+        existingTargetRole: "KEPALA_CABANG",
+        targetUnitInActorBranch: true,
+      }).allowed
+    ).toBe(true);
+
+    // ADMIN_ASET CAN create ADMIN_CABANG and activate pending KEPALA_CABANG/KEPALA_KCP if activator !== creator
+    expect(
+      validateAdminUserMutation({
+        actorId: "admin-pusat",
+        actorRole: "ADMIN_ASET",
+        operation: "CREATE",
+        targetRole: "ADMIN_CABANG",
+      })
+    ).toEqual({ allowed: true, initialAccountStatus: "AKTIF" });
+
+    expect(
+      validateAdminUserMutation({
+        actorId: "admin-pusat",
+        actorRole: "ADMIN_ASET",
+        operation: "ACTIVATE",
+        targetUserId: "kc-new",
+        existingTargetRole: "KEPALA_CABANG",
+        targetAccountStatus: "MENUNGGU_AKTIVASI",
+        targetCreatedById: "ac-1",
+      }).allowed
+    ).toBe(true);
+
+    // Activator === creator must ALWAYS be rejected
+    expect(
+      validateAdminUserMutation({
+        actorId: "admin-pusat",
+        actorRole: "ADMIN_ASET",
+        operation: "ACTIVATE",
+        targetUserId: "kc-new",
+        existingTargetRole: "KEPALA_CABANG",
+        targetAccountStatus: "MENUNGGU_AKTIVASI",
+        targetCreatedById: "admin-pusat",
+      }).allowed
+    ).toBe(false);
+  });
 });
