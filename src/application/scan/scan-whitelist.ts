@@ -14,6 +14,8 @@ export const PUBLIC_ASSET_SCAN_FIELDS = [
   "categoryName",
   "condition",
   "status",
+  "hasPhoto",
+  "photoUrl",
 ] as const;
 
 export interface PublicAssetScanDto {
@@ -22,27 +24,41 @@ export interface PublicAssetScanDto {
   categoryName: string;
   condition: string;
   status: string;
+  hasPhoto: boolean;
+  photoUrl: string | null;
 }
 
 interface RawPublicAssetInput {
+  qrToken?: string | null;
   assetCode: string;
   name: string;
   condition: string;
   status: string;
   category: { name: string };
+  photoStorageKey?: string | null;
+  photoUpdatedAt?: Date | null;
 }
 
 /**
- * Explicit server-side 5-field whitelist for unauthenticated QR scan responses.
+ * Explicit server-side 5-field + public photo whitelist for unauthenticated QR scan responses.
  * Never passes through holderName, unit, location, or financial/valuation fields.
  */
 export function toPublicAssetScanDto(raw: RawPublicAssetInput): PublicAssetScanDto {
+  const hasPhoto = Boolean(raw.photoStorageKey && raw.qrToken);
+  const versionSuffix =
+    hasPhoto && raw.photoUpdatedAt ? `?v=${raw.photoUpdatedAt.getTime()}` : "";
+  const photoUrl = hasPhoto
+    ? `/api/scan/${encodeURIComponent(String(raw.qrToken))}/photo${versionSuffix}`
+    : null;
+
   return {
     assetCode: String(raw.assetCode),
     name: String(raw.name),
     categoryName: String(raw.category.name),
     condition: String(raw.condition),
     status: String(raw.status),
+    hasPhoto,
+    photoUrl,
   };
 }
 

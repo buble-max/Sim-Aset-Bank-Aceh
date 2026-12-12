@@ -135,13 +135,34 @@ export function AssetsClient({ userRole }: { userRole: DomainUserRole }) {
     });
     const data = (await res.json().catch(() => ({}))) as {
       error?: string;
-      asset?: { assetCode: string };
+      asset?: { id: string; assetCode: string };
     };
     if (!res.ok) {
       setError(data.error ?? "Gagal mencatat aset baru.");
       return;
     }
-    setNotice(`Aset baru ${data.asset?.assetCode ?? ""} berhasil dicatat beserta token QR acak.`);
+
+    const photoFile = fd.get("photo");
+    let photoWarning: string | null = null;
+    if (photoFile instanceof File && photoFile.size > 0 && data.asset?.id) {
+      const photoFd = new FormData();
+      photoFd.append("photo", photoFile);
+      const photoRes = await fetch(`/api/assets/${data.asset.id}/photo`, {
+        method: "POST",
+        body: photoFd,
+      });
+      if (!photoRes.ok) {
+        const photoErr = (await photoRes.json().catch(() => ({}))) as { error?: string };
+        photoWarning =
+          photoErr.error ?? "Foto gagal diunggah; Anda dapat mengunggah ulang di halaman detail aset.";
+      }
+    }
+
+    setNotice(
+      photoWarning
+        ? `Aset ${data.asset?.assetCode ?? ""} tercatat, namun unggah foto gagal: ${photoWarning}`
+        : `Aset baru ${data.asset?.assetCode ?? ""} berhasil dicatat beserta token QR acak.`
+    );
     form.reset();
     setShowCreate(false);
     await fetchAssets();
@@ -440,6 +461,22 @@ export function AssetsClient({ userRole }: { userRole: DomainUserRole }) {
               <div className="sm:col-span-2">
                 <label htmlFor="a-spec" className="block text-xs font-medium text-slate-700">Spesifikasi</label>
                 <textarea id="a-spec" name="specifications" rows={2} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+              </div>
+              <div className="sm:col-span-2">
+                <label htmlFor="a-photo" className="block text-xs font-medium text-slate-700">
+                  Foto Aset (opsional, JPEG/PNG/WebP maks. 2 MB)
+                </label>
+                <input
+                  id="a-photo"
+                  name="photo"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-emerald-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[#006B3F]"
+                />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Foto tampil di halaman pindai QR publik. Pastikan hanya memperlihatkan perangkat
+                  aset tanpa layar login atau data sensitif.
+                </p>
               </div>
               <div className="flex justify-end gap-2 sm:col-span-2">
                 <button

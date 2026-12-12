@@ -9,6 +9,7 @@ import { prisma } from "@/infrastructure/db/prisma";
 import { buildQrScanUrl, generateQrDataUrl } from "@/infrastructure/qr/qr-service";
 import { StatusBadge, SurfaceCard } from "@/components/ui/primitives";
 import { AssetEditForm } from "@/components/assets/asset-edit-form";
+import { AssetPhotoCard } from "@/components/assets/asset-photo-card";
 import { formatDateId, formatRupiah } from "@/lib/utils";
 
 export default async function AssetDetailPage({
@@ -189,8 +190,17 @@ export default async function AssetDetailPage({
           )}
         </div>
 
-        {/* Right Column: QR Label & History Summaries */}
+        {/* Right Column: Asset Photo, QR Label & History Summaries */}
         <div className="space-y-6">
+          <AssetPhotoCard
+            assetId={asset.id}
+            assetCode={asset.assetCode}
+            assetName={asset.name}
+            initialHasPhoto={Boolean(asset.photoStorageKey)}
+            initialPhotoUpdatedAt={asset.photoUpdatedAt ? asset.photoUpdatedAt.getTime() : null}
+            canManagePhoto={canPerform(user.role, "ASSET_PHOTO_MANAGE")}
+          />
+
           <SurfaceCard className="p-5 text-center">
             <p className="text-xs font-semibold uppercase tracking-wider text-[#006B3F]">
               Label QR Aset — Bank Aceh Syariah

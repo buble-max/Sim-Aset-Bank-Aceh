@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowRight,
   Building2,
+  ImageOff,
   Lock,
   QrCode,
   ShieldCheck,
@@ -104,20 +105,41 @@ export default async function ScanAssetPage({
       </header>
 
       <div className="mx-auto mt-5 max-w-lg space-y-4 px-4">
-        {/* 5 Whitelisted Core Fields (Safe for Public & Authenticated) */}
-        <SurfaceCard className="p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="rounded bg-emerald-50 px-2.5 py-1 font-mono text-xs font-bold text-[#006B3F]">
-              {result.asset.assetCode}
-            </span>
-            <span className="text-xs font-medium text-slate-600">{result.asset.categoryName}</span>
-          </div>
+        {/* 5 Whitelisted Core Fields + Public Asset Photo (Safe for Public & Authenticated) */}
+        <SurfaceCard className="overflow-hidden">
+          {result.asset.hasPhoto && result.asset.photoUrl ? (
+            <div className="border-b border-slate-200 bg-slate-100">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={result.asset.photoUrl}
+                alt={`Foto aset ${result.asset.name}`}
+                className="h-56 w-full object-cover"
+              />
+            </div>
+          ) : (
+            <div
+              data-testid="asset-photo-placeholder"
+              className="flex h-40 flex-col items-center justify-center gap-2 border-b border-slate-200 bg-slate-100 px-4 text-center text-slate-500"
+            >
+              <ImageOff className="h-8 w-8 text-slate-400" aria-hidden="true" />
+              <p className="text-xs font-medium">Foto aset belum tersedia</p>
+            </div>
+          )}
 
-          <h1 className="mt-3 text-xl font-bold text-slate-900">{result.asset.name}</h1>
+          <div className="p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="rounded bg-emerald-50 px-2.5 py-1 font-mono text-xs font-bold text-[#006B3F]">
+                {result.asset.assetCode}
+              </span>
+              <span className="text-xs font-medium text-slate-600">{result.asset.categoryName}</span>
+            </div>
 
-          <div className="mt-4 flex flex-wrap gap-2">
-            <StatusBadge status={result.asset.condition} />
-            <StatusBadge status={result.asset.status} />
+            <h1 className="mt-3 text-xl font-bold text-slate-900">{result.asset.name}</h1>
+
+            <div className="mt-4 flex flex-wrap gap-2">
+              <StatusBadge status={result.asset.condition} />
+              <StatusBadge status={result.asset.status} />
+            </div>
           </div>
         </SurfaceCard>
 

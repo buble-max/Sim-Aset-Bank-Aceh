@@ -36,7 +36,19 @@ describe("Public Scan 5-Field Whitelist & QR Payload Parser", () => {
       categoryName: "Elektronik",
       condition: "BAIK",
       status: "AKTIF",
+      hasPhoto: false,
+      photoUrl: null,
     });
+
+    const dtoWithPhoto = toPublicAssetScanDto({
+      ...rawAssetWithSensitiveFields,
+      photoStorageKey: "a".repeat(32) + ".webp",
+      photoUpdatedAt: new Date("2026-12-12T00:00:00.000Z"),
+    });
+    expect(dtoWithPhoto.hasPhoto).toBe(true);
+    expect(dtoWithPhoto.photoUrl).toBe(
+      `/api/scan/${rawAssetWithSensitiveFields.qrToken}/photo?v=${new Date("2026-12-12T00:00:00.000Z").getTime()}`
+    );
 
     const serialized = JSON.stringify(dto);
     expect(serialized).not.toContain("Tim Infrastruktur");

@@ -13,6 +13,8 @@ import {
   UserRole,
 } from "@prisma/client";
 import { hashPassword } from "../src/infrastructure/auth/password";
+import { readAssetPhoto, saveAssetPhoto } from "../src/infrastructure/media/photo-storage";
+import { generateSyntheticAssetPhotoWebp } from "../src/infrastructure/media/synthetic-photo";
 
 export function assertSeedAllowed(env: Record<string, string | undefined> = process.env): void {
   const isProd = env.NODE_ENV === "production";
@@ -29,8 +31,17 @@ function makeQrToken(): string {
   return randomBytes(24).toString("base64url");
 }
 
-export async function runDemoSeed(prisma: PrismaClient): Promise<void> {
+export interface DemoSeedOptions {
+  seedSamplePhotos?: boolean;
+}
+
+export async function runDemoSeed(
+  prisma: PrismaClient,
+  options: DemoSeedOptions = {}
+): Promise<void> {
   assertSeedAllowed(process.env);
+  const shouldSeedPhotos =
+    options.seedSamplePhotos ?? process.env.USE_TEST_DB !== "true";
 
   // 1. Units (1-level hierarchy: Kantor Pusat -> 3 Divisi, plus 1 Kantor Cabang)
   const kp = await prisma.unit.upsert({
@@ -449,6 +460,12 @@ export async function runDemoSeed(prisma: PrismaClient): Promise<void> {
   ];
 
   const createdAssets: Record<string, string> = {};
+  const samplePhotoSpecs: Record<string, { label: string; category: string }> = {
+    "BAS-ELK-2024-0002": { label: "Laptop Kerja ThinkPad T14", category: "ELK" },
+    "BAS-KND-2024-0001": { label: "Mobil Kas Keliling L300", category: "KND" },
+    "BAS-FRN-2023-0001": { label: "Brankas Tahan Api Chubbsafes", category: "PRB" },
+  };
+
   for (const item of sampleAssets) {
     const asset = await prisma.asset.upsert({
       where: { assetCode: item.assetCode },
@@ -461,6 +478,29 @@ export async function runDemoSeed(prisma: PrismaClient): Promise<void> {
       },
     });
     createdAssets[item.assetCode] = asset.id;
+
+    const photoSpec = samplePhotoSpecs[item.assetCode];
+    if (shouldSeedPhotos && photoSpec) {
+      const existingPhoto = asset.photoStorageKey
+        ? await readAssetPhoto(asset.photoStorageKey)
+        : null;
+      if (!existingPhoto) {
+        const webp = await generateSyntheticAssetPhotoWebp({
+          code: item.assetCode,
+          label: photoSpec.label,
+          category: photoSpec.category,
+        });
+        const storageKey = await saveAssetPhoto(webp);
+        await prisma.asset.update({
+          where: { id: asset.id },
+          data: {
+            photoStorageKey: storageKey,
+            photoMimeType: "image/webp",
+            photoUpdatedAt: new Date(),
+          },
+        });
+      }
+    }
   }
 
   // 6. Sample pending request & scheduled maintenance & damage report (idempotent)

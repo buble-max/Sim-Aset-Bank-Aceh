@@ -12,7 +12,8 @@ Aplikasi web terintegrasi untuk pencatatan, pemantauan kondisi & QR code, perset
   - Perlindungan CSRF pada semua endpoint mutasi (validasi header `Origin`/`Host` + `Content-Type: application/json`, cookie `HttpOnly; SameSite=Lax; Secure` di produksi)
   - Pemisahan role database: role migrasi (pemilik skema) vs role aplikasi terbatas `asset_bank_app` (`SELECT/INSERT/UPDATE` pada tabel operasional; hanya `SELECT/INSERT` pada `audit_logs`, tanpa `DELETE`/`TRUNCATE`/DDL)
   - Log audit `audit_logs` bersifat *append-only* yang ditegakkan dengan trigger PostgreSQL `BEFORE UPDATE OR DELETE` dan `BEFORE TRUNCATE`
-  - Pemindaian QR publik (`/scan/[qrToken]` & `/api/scan/[qrToken]`) hanya mengembalikan 5 field whitelist (`assetCode`, `name`, `categoryName`, `condition`, `status`), menggunakan token acak 192-bit CSPRNG, anti-enumerasi 404 identik, dan rate limit 30 req/menit per IP
+  - Pemindaian QR publik (`/scan/[qrToken]` & `/api/scan/[qrToken]`) hanya mengembalikan 5 field whitelist (`assetCode`, `name`, `categoryName`, `condition`, `status`) beserta foto aset privat (`/api/scan/[qrToken]/photo`), menggunakan token acak 192-bit CSPRNG, anti-enumerasi 404 identik, dan rate limit 30 req/menit per IP
+  - Foto aset divalidasi batas ukuran `<= 2 MB` langsung di level stream request (sebelum buffer memori), validasi *magic bytes* (JPEG/PNG/WebP; menolak SVG dan ekstensi palsu), proteksi *decompression bomb* (`limitInputPixels: 25 MP`), diproses ulang via `sharp` menjadi WebP tanpa metadata EXIF/GPS, disimpan dengan nama acak di luar `public/` (`UPLOAD_DIR`), dan disajikan melalui route aplikasi dengan header `X-Content-Type-Options: nosniff`
   - Ekspor Excel (`.xlsx`) menerapkan proteksi *formula injection* (`=`, `+`, `-`, `@`, `\t`, `\r`) dan pencatatan `REPORT_EXPORTED` di `audit_logs`
 
 ---
@@ -35,6 +36,7 @@ Variabel utama:
 - `TEST_DATABASE_URL` & `TEST_MIGRATION_DATABASE_URL`: koneksi khusus database pengujian **`asset_bank_test`** (terpisah dari `asset_bank`).
 - `SESSION_SECRET`: string acak minimal 32 karakter (contoh: `openssl rand -hex 32`).
 - `APP_URL`: URL publik aplikasi dengan HTTPS (contoh: `https://aset.contoh-bank.id`).
+- `UPLOAD_DIR`: direktori privat di luar `public/` untuk menyimpan foto aset WebP (default `./storage/asset-photos`; pada produksi wajib mengarah ke volume/penyimpanan persisten, mis. `/var/lib/sim-aset/asset-photos`).
 - `TRUST_PROXY`:
   - Setel `false` (default) bila aplikasi diakses langsung tanpa reverse proxy.
   - Setel `true` **hanya** bila aplikasi berjalan di belakang reverse proxy tepercaya (Cloudflare / Nginx) yang menyetel header `X-Forwarded-For` atau `CF-Connecting-IP`, agar rate limit per IP membaca alamat klien asli dan tidak mengelompokkan semua pengguna ke IP proxy.
@@ -177,7 +179,23 @@ bun run user:privileged --action create \
 ```
 Perintah lain yang didukung CLI (`--action`): `set-role`, `deactivate`, `activate`. Setiap perubahan dicatat ke `audit_logs`.
 
-### 5. Build & Jalankan Aplikasi dengan Role `asset_bank_app`
+### 5. Build, Verifikasi `sharp` di Linux Produksi, & Penyimpanan Persisten `UPLOAD_DIR`
+- **Instalasi & Verifikasi `sharp` pada Linux Server:**
+  - `next.config.ts` sudah menyetel `serverExternalPackages: ["sharp"]` agar binary native `libvips` tidak di-bundle oleh Next.js.
+  - Jalankan `bun install --frozen-lockfile` langsung pada mesin target Linux (atau image container Linux target) agar binary native `@img/sharp-linux-x64` / `@img/sharp-linux-arm64` yang sesuai terpasang. Jangan menyalin folder `node_modules` dari Windows/macOS ke server Linux.
+  - Verifikasi sebelum menyalakan server produksi:
+    ```bash
+    bun -e "import sharp from 'sharp'; console.log('sharp', sharp.versions);"
+    ```
+    Pastikan output mencetak versi `vips` tanpa error `Could not load the "sharp" module` atau `glibc`/`musl` mismatch (di Alpine/musl, pastikan `@img/sharp-linuxmusl-*` terpasang; di Debian/Ubuntu glibc, `@img/sharp-linux-*`).
+- **Penyimpanan Persisten `UPLOAD_DIR`:**
+  - Arahkan `UPLOAD_DIR` ke direktori/volume persisten di luar folder build/container (mis. `/var/lib/sim-aset/asset-photos`) dengan kepemilikan user proses aplikasi (`chmod 750`, jangan pernah taruh di dalam `public/`).
+  - Cek kebocoran file yatim & kapasitas disk secara berkala (aplikasi otomatis menghapus file lama ketika foto diganti).
+- **Peringatan Privasi Operasional Foto Aset:**
+  - Foto aset yang diunggah oleh `ADMIN_ASET` / `ADMIN_CABANG` **ditampilkan pada halaman verifikasi QR publik (`/scan/[qrToken]`)**.
+  - Pastikan foto **hanya memperlihatkan perangkat/objek aset** — jangan memotret layar login, dashboard/monitor aktif, ruangan sensitif/brankas terbuka, dokumen nasabah, atau data rahasia bank.
+
+### 6. Jalankan Aplikasi dengan Role `asset_bank_app`
 Pastikan `DATABASE_URL` pada environment runtime menunjuk ke user **`asset_bank_app`** dan `NODE_ENV=production`:
 ```bash
 bun run build
@@ -226,10 +244,10 @@ aset.contoh-bank.id {
 
 Karena `audit_logs` bersifat *append-only* dan menyimpan jejak audit perbankan, jadwalkan backup harian terenkripsi di luar server aplikasi dan lakukan uji restore berkala.
 
-### 1. Prosedur Backup (`pg_dump`)
-Jalankan backup harian (mis. cron `02:00 WIB`) menggunakan role pemilik skema / backup (`MIGRATION_DATABASE_URL`):
+### 1. Prosedur Backup (`pg_dump` + Direktori Foto `UPLOAD_DIR`)
+Jalankan backup harian (mis. cron `02:00 WIB`) untuk database PostgreSQL **dan** direktori foto aset `UPLOAD_DIR` secara berpasangan:
 ```bash
-# Buat backup format custom (terkompresi, mendukung restore selektif & konsisten)
+# A. Backup PostgreSQL format custom (terkompresi, mendukung restore selektif & konsisten)
 pg_dump \
   --format=custom \
   --no-owner \
@@ -239,10 +257,16 @@ pg_dump \
 
 # Verifikasi integritas arsip dump sebelum disimpan/diunggah
 pg_restore --list "/var/backups/sim-aset/asset_bank_$(date +%F).dump" > /dev/null
+
+# B. Backup direktori foto aset (UPLOAD_DIR) secara bersamaan
+tar -czf "/var/backups/sim-aset/asset_photos_$(date +%F).tar.gz" -C "$UPLOAD_DIR" .
+
+# Verifikasi isi arsip foto
+tar -tzf "/var/backups/sim-aset/asset_photos_$(date +%F).tar.gz" > /dev/null
 ```
 - Simpan retensi minimal 30 hari harian + 12 bulan bulanan di penyimpanan terpisah dengan enkripsi *at-rest*.
 
-### 2. Prosedur Restore (`pg_restore`)
+### 2. Prosedur Restore (`pg_restore` + Direktori Foto `UPLOAD_DIR`)
 Untuk memulihkan ke database baru (mis. saat disaster recovery):
 ```bash
 # 1. Buat database kosong dengan pemilik skema
@@ -261,6 +285,10 @@ pg_restore \
 # 3. Terapkan ulang hak terbatas untuk role aplikasi asset_bank_app
 MIGRATION_DATABASE_URL="postgresql://${MIGRATION_USER}:${MIGRATION_PASSWORD}@${DB_HOST}:5432/asset_bank_recovered?sslmode=require" \
   bun run db:setup-roles
+
+# 4. Pulihkan file foto aset ke direktori UPLOAD_DIR persisten
+mkdir -p "$UPLOAD_DIR"
+tar -xzf "/var/backups/sim-aset/asset_photos_YYYY-MM-DD.tar.gz" -C "$UPLOAD_DIR"
 ```
 
 ### 3. Langkah Uji Restore Berkala (Minimal Sebulan Sekali)
@@ -321,11 +349,15 @@ bun test tests/unit
 
 # Tes Integrasi (jalankan berurutan per file terhadap asset_bank_test)
 bun test tests/integration/db-guards.test.ts
+bun test tests/integration/v2-db-constraints.test.ts
 bun test tests/integration/auth-session.test.ts
 bun test tests/integration/master-users-sod.test.ts
+bun test tests/integration/branch-isolation-admin.test.ts
 bun test tests/integration/assets-audit.test.ts
+bun test tests/integration/asset-photo-security.test.ts
 bun test tests/integration/scan-privacy.test.ts
 bun test tests/integration/workflow-lifecycle.test.ts
+bun test tests/integration/v2-kcp-workflow.test.ts
 bun test tests/integration/reports-export.test.ts
 bun test tests/integration/security-route-matrix.test.ts
 
@@ -339,5 +371,5 @@ bun run test:e2e
 
 1. **Rate Limiter In-Memory (Satu Instance):** Rate limiting pada login (`5/15 menit` per IP & akun), scan QR publik (`30/menit` per IP), dan ekspor laporan (`15/menit` per user) disimpan di memori proses Node/Bun. Konfigurasi ini berlaku untuk deployment **satu instance aplikasi**. Untuk skalabilitas multi-instance di masa depan, migrasi penyimpanan counter ke Redis/Upstash diperlukan.
 2. **Pengujian Kamera Scanner QR Fisik:** Pemindai QR in-app (`html5-qrcode`) bergantung pada Web Camera API (`getUserMedia`) yang hanya aktif pada origin HTTPS atau `localhost`, dengan header `Permissions-Policy: camera=(self)`. Pengujian kamera pada perangkat HP sungguhan perlu dilakukan secara manual setelah deploy HTTPS; tersedia fallback input kode aset manual bila izin kamera ditolak.
-3. **Tanpa Fitur Unggah Foto/Lampiran:** Sesuai batasan dokumen desain awal, laporan kerusakan dan data aset tidak menyertakan unggah foto/file biner.
+3. **Batasan Media Foto Aset:** Unggah foto hanya tersedia untuk profil foto aset (JPEG/PNG/WebP maks. 2 MB yang dikonversi ulang menjadi WebP tanpa EXIF/GPS di `UPLOAD_DIR`). Lampiran dokumen/file bebas pada laporan kerusakan atau pengajuan tidak disediakan untuk membatasi permukaan serangan unggah file.
 4. **Cakupan Sistem:** Tidak terintegrasi dengan sistem *core banking* maupun sistem akuntansi (GL) sesuai batasan ruang lingkup.

@@ -294,6 +294,16 @@ Bagian ini melengkapi (secara *additive* dan kompatibel ke belakang) Bagian 1–
    - **Kartu Ringkasan Horizontal:** Grid 3–4 kartu KPI ringkasan tepat di atas tabel laporan (menyesuaikan tab laporan aktif).
    - **Filter Satu Baris & Aksi Ekspor Terintegrasi:** Filter laporan ringkas dalam satu baris (collapsible di HP), tombol *Unduh PDF* & *Unduh Excel* terpasang di header/bar kontrol.
    - **Tabel Terpaginasi & Header Sticky:** Menampilkan paginasi dan header sticky agar nyaman pada viewport desktop **`1366×768`** maupun layar HP (**`375×812`**) tanpa scroll halaman berlebihan atau overflow horizontal.
+4. **Tampilan Responsif Otomatis Lintas Perangkat (Dikerjakan di Task 16 — Tanpa Mengubah Desain Visual Desktop):**
+   - Website menyesuaikan tampilan otomatis berdasarkan ukuran layar (HP, tablet, laptop, monitor besar) **tanpa mengubah identitas visual yang sudah ada** (warna, tipografi, komponen, ikon, dan alur halaman tetap sama; hanya penataan/layout di layar lebih kecil yang beradaptasi).
+   - **a. Mobile-First & Safe-Area:** Pendekatan mobile-first dengan breakpoint fluid (`sm`/`md`/`lg`/`xl`), viewport meta yang benar (`width=device-width, initial-scale=1, viewport-fit=cover`), dan padding `safe-area` (`env(safe-area-inset-*)`) pada HP ber-notch/gesture bar.
+   - **b. Sidebar / Drawer Aksesibel:** Sidebar menjadi drawer yang dapat dibuka/ditutup di layar kecil (aksesibel via keyboard, tutup dengan tombol `Esc` dan tap di luar backdrop), dan tetap sidebar permanen di layar besar (`lg:` ke atas).
+   - **c. Tabel Anti-Overflow Halaman:** Tabel (aset, pengajuan, laporan, audit log, master) tidak boleh membuat halaman bergeser ke samping (`scrollWidth <= clientWidth`). Di layar kecil, gunakan scroll horizontal di dalam kontainer tabel atau tampilan kartu bertumpuk, dengan kolom terpenting tetap terlihat dan aksi utama mudah dijangkau.
+   - **d. Susunan Adaptif:** Form, filter, tab, dialog, dan kartu ringkasan menyusun diri menjadi 1 kolom di HP, 2 kolom di tablet, dan susunan penuh di desktop.
+   - **e. Target Sentuh & Input iOS:** Target sentuh minimal **44×44 px** pada perangkat sentuh, dan ukuran font input minimal **16 px** (`text-base` di mobile) agar Safari iOS tidak melakukan auto-zoom saat mengetik.
+   - **f. Optimasi Mobile `/scan` & `/scan/[qrToken]`:** Kamera in-app mengisi lebar layar, foto aset dan 5 field inti terbaca jelas tanpa perlu zoom.
+   - **g. Cetak & Ekspor Tidak Berubah:** Cetak label QR (`@media print`) dan ekspor PDF/Excel tetap utuh tanpa regresi.
+   - **Verifikasi Wajib Task 16:** Ambil screenshot baseline desktop (`1366×768` & `1920×1080`) sebelum perubahan Task 16 untuk seluruh halaman utama (`/login`, `/`, `/assets`, `/assets/[id]`, `/requests`, `/maintenance`, `/reports`, `/master`, `/audit-logs`, `/scan`), bandingkan ulang setelah selesai (desktop tidak boleh berubah selain perbaikan layout panjang `/assets` & `/reports`), serta tambahkan test Playwright di **5 viewport** (`360×640`, `390×844`, `768×1024`, `1366×768`, `1920×1080`) yang memverifikasi `scrollWidth <= clientWidth`, menu navigasi dapat dibuka, dan aksi utama tiap halaman dapat diklik.
 
 ### 11.2 Hierarki Unit (`KCP`) & Isolasi Data Antarcabang (Anti-IDOR)
 1. **Tipe Unit Baru (`UnitType`):**

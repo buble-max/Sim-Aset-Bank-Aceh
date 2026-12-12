@@ -39,6 +39,8 @@ describe("Task 10 — Security & SoD Final Matrix Audit (asset_bank_test)", () =
   let postAssets: typeof import("@/app/api/assets/route").POST;
   let patchAsset: typeof import("@/app/api/assets/[id]/route").PATCH;
   let deleteAsset: typeof import("@/app/api/assets/[id]/route").DELETE;
+  let postAssetPhoto: typeof import("@/app/api/assets/[id]/photo/route").POST;
+  let getAssetPhoto: typeof import("@/app/api/assets/[id]/photo/route").GET;
   let postScanLookup: typeof import("@/app/api/scan/lookup/route").POST;
   let postDamage: typeof import("@/app/api/damage-reports/route").POST;
   let postDamageVerify: typeof import("@/app/api/damage-reports/[id]/verify/route").POST;
@@ -69,6 +71,8 @@ describe("Task 10 — Security & SoD Final Matrix Audit (asset_bank_test)", () =
     postAssets = (await import("@/app/api/assets/route")).POST;
     patchAsset = (await import("@/app/api/assets/[id]/route")).PATCH;
     deleteAsset = (await import("@/app/api/assets/[id]/route")).DELETE;
+    postAssetPhoto = (await import("@/app/api/assets/[id]/photo/route")).POST;
+    getAssetPhoto = (await import("@/app/api/assets/[id]/photo/route")).GET;
     postScanLookup = (await import("@/app/api/scan/lookup/route")).POST;
     postDamage = (await import("@/app/api/damage-reports/route")).POST;
     postDamageVerify = (await import("@/app/api/damage-reports/[id]/verify/route")).POST;
@@ -343,6 +347,18 @@ describe("Task 10 — Security & SoD Final Matrix Audit (asset_bank_test)", () =
         path: `/api/maintenance/${sampleId}`,
         method: "PATCH",
         call: (req) => patchMaint(req, idCtx),
+        requireAuth: true,
+        forbiddenTokens: [
+          { role: "STAF_UNIT", token: stafToken },
+          { role: "KEPALA_BAGIAN", token: kabagToken },
+          { role: "AUDITOR", token: auditorToken },
+        ],
+      },
+      {
+        name: "POST /api/assets/[id]/photo",
+        path: `/api/assets/${sampleId}/photo`,
+        method: "POST",
+        call: (req) => postAssetPhoto(req, idCtx),
         requireAuth: true,
         forbiddenTokens: [
           { role: "STAF_UNIT", token: stafToken },
@@ -672,6 +688,10 @@ describe("Task 10 — Security & SoD Final Matrix Audit (asset_bank_test)", () =
       async () => [
         await getAssetQr(buildTestRequest(`/api/assets/${assetB.id}/qr`, { cookieToken: acATok }), { params: Promise.resolve({ id: assetB.id }) }),
         await getAssetQr(buildTestRequest(`/api/assets/${fakeId}/qr`, { cookieToken: acATok }), { params: Promise.resolve({ id: fakeId }) }),
+      ],
+      async () => [
+        await getAssetPhoto(buildTestRequest(`/api/assets/${assetB.id}/photo`, { cookieToken: acATok }), { params: Promise.resolve({ id: assetB.id }) }),
+        await getAssetPhoto(buildTestRequest(`/api/assets/${fakeId}/photo`, { cookieToken: acATok }), { params: Promise.resolve({ id: fakeId }) }),
       ],
       async () => [
         await patchUser(buildTestRequest(`/api/master/users/${acB.id}`, { method: "PATCH", cookieToken: acATok, body: { isActive: false } }), { params: Promise.resolve({ id: acB.id }) }),

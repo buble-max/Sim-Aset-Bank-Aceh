@@ -594,7 +594,7 @@
   - `saveAssetPhoto(processed: Buffer): Promise<string>` & `readAssetPhoto(storageKey: string): Promise<Buffer | null>`
   - Payload publik scan: `{ assetCode, name, categoryName, condition, status, hasPhoto, photoUrl }` (tanpa data sensitif lain).
 
-- [ ] **Step 1: Tulis unit test & tes integrasi gagal (`tests/unit/image-processor.test.ts`, `tests/integration/asset-photo-security.test.ts`)**
+- [x] **Step 1: Tulis unit test & tes integrasi gagal (`tests/unit/image-processor.test.ts`, `tests/integration/asset-photo-security.test.ts`)**
   Uji:
   1. Valid JPEG/PNG/WebP berhasil diproses menjadi WebP, ukuran diperkecil bila >1200px, dan metadata EXIF/GPS yang ditanam di input JPEG **hilang total** dari output WebP.
   2. File SVG (termasuk SVG yang dinamai `.jpg` dengan `Content-Type: image/jpeg`), file HTML/PDF, dan file > 2 MB ditolak `400 Bad Request`.
@@ -602,46 +602,53 @@
   4. `GET /api/scan/[qrToken]/photo` menyajikan `image/webp` dengan `X-Content-Type-Options: nosniff`, mengembalikan `404` identik bila token tidak ditemukan/belum ada foto, dan menegakkan rate limit 30 req/menit (`429`).
   5. Halaman `/scan/[qrToken]` publik menampilkan gambar bila ada foto dan placeholder bila belum ada foto, sambil tetap menyembunyikan pemegang/unit/lokasi/nilai finansial.
 
-- [ ] **Step 2: Jalankan tes untuk verifikasi gagal (Red)**
+- [x] **Step 2: Jalankan tes untuk verifikasi gagal (Red)**
   Run: `bun test tests/unit/image-processor.test.ts tests/integration/asset-photo-security.test.ts` → Expected: FAIL.
 
-- [ ] **Step 3: Pasang `sharp`, implementasikan processor/storage/routes foto, dan integrasikan di form aset & `/scan/[qrToken]`**
+- [x] **Step 3: Pasang `sharp`, implementasikan processor/storage/routes foto, dan integrasikan di form aset & `/scan/[qrToken]`**
 
-- [ ] **Step 4: Jalankan tes untuk verifikasi lulus (Green)**
+- [x] **Step 4: Jalankan tes untuk verifikasi lulus (Green)**
   Run: `bun test tests/unit/image-processor.test.ts`, `tests/unit/scan-whitelist.test.ts`, `tests/integration/asset-photo-security.test.ts`, `tests/integration/scan-privacy.test.ts` → Expected: PASS.
 
-- [ ] **Step 5: Commit terpisah**
+- [x] **Step 5: Commit terpisah**
   Commit `feat(media): add secure server-reencoded asset photo upload (EXIF strip, magic bytes, private route) and display on public QR scan`.
 
 ---
 
-### Task 16: Penyeragaman Layout (`/assets`, `/reports` — `1366×768` & HP), Seed Multi-Cabang/KCP + Foto Dummy, & Suite E2E Lengkap
+### Task 16: Penyeragaman Layout (`/assets`, `/reports`), Tampilan Responsif Otomatis Lintas Perangkat, Seed Multi-Cabang/KCP + Foto Dummy Sintetis, & Suite E2E Lengkap
 
 **Files:**
 - Create: `Projek/src/components/layout/page-header.tsx` (`PageContainer`, `PageHeader`, `SummaryStatGrid`, `PaginationBar`)
+- Modify: `Projek/src/app/layout.tsx`, `Projek/src/app/globals.css` (viewport meta `viewport-fit=cover`, safe-area inset utilities, input font `>= 16px` di layar kecil agar iOS tidak auto-zoom, target sentuh `>= 44×44px`)
+- Modify: `Projek/src/components/layout/app-shell.tsx` (drawer layar kecil aksesibel keyboard: fokus/tutup dengan `Esc` & tap di luar; sidebar tetap di layar besar)
 - Modify: `Projek/src/app/(protected)/page.tsx`, `assets/page.tsx`, `assets/[id]/page.tsx`, `requests/page.tsx`, `maintenance/page.tsx`, `reports/page.tsx`, `master/page.tsx`, `audit-logs/page.tsx` (seluruhnya menggunakan `PageContainer` & `PageHeader` seragam)
-- Modify: `Projek/src/components/assets/assets-client.tsx` (grid ringkasan horizontal 4 kartu, filter ringkas 1 baris + panel lipat, tabel terpaginasi + header sticky, thumbnail foto)
+- Modify: `Projek/src/components/assets/assets-client.tsx` (grid ringkasan horizontal 4 kartu → 1 kol HP / 2 kol tablet / 4 kol desktop, filter ringkas 1 baris + panel lipat, tabel terpaginasi + header sticky, thumbnail foto)
 - Modify: `Projek/src/components/reports/reports-client.tsx` (tab laporan horizontal + sub-tab mutasi/pemeliharaan, kartu ringkasan horizontal, filter ringkas 1 baris, tabel terpaginasi + header sticky)
+- Modify: `Projek/src/components/requests/requests-client.tsx`, `maintenance-client.tsx`, `master-client.tsx`, `audit-logs-client.tsx`, `src/app/scan/page.tsx`, `src/app/scan/[qrToken]/page.tsx` (penyesuaian responsif 1 kol HP / 2 kol tablet / penuh desktop, kontainer scroll tabel internal tanpa overflow halaman, optimasi kamera `/scan` & `/scan/[qrToken]` di HP; **tanpa mengubah desain visual desktop, `@media print`, maupun ekspor PDF/Excel**)
 - Modify: `Projek/src/app/api/assets/route.ts` (dukung parameter paginasi `page` & `pageSize` serta ringkasan KPI terhitung di server)
-- Modify: `Projek/prisma/seed.ts` (1 Kantor Pusat + 3 Divisi, **2 Kantor Cabang** `KC-BNA` & `KC-LSM`, masing-masing **1 KCP** `KCP-LMN` & `KCP-KRU`, akun uji lengkap semua 10 peran, aset di semua unit termasuk foto dummy WebP valid yang dibuat saat seed, idempoten)
+- Modify: `Projek/prisma/seed.ts` (1 Kantor Pusat + 3 Divisi, **2 Kantor Cabang** `KC-BNA` & `KC-LSM`, masing-masing **1 KCP** `KCP-LMN` & `KCP-KRU`, akun uji lengkap semua 10 peran, aset di semua unit termasuk foto contoh dummy WebP sintetis yang dibuat saat seed, idempoten)
 - Modify: `Projek/README.md` (perbarui daftar akun demo 10 peran, arsitektur KCP, alur persetujuan 2-tahap, konfigurasi `UPLOAD_DIR` pada volume persisten + panduan backup `UPLOAD_DIR` selain `pg_dump` + catatan operasional foto perangkat saja tanpa layar login/ruangan/data sensitif, serta checklist deployment akhir: reverse proxy HTTPS, env produksi, akun privileged via CLI, backup + uji restore, uji kamera scanner QR di HP)
-- Create/Modify Tests: `Projek/tests/e2e/v2-branch-kcp-layout.spec.ts`, `Projek/tests/integration/security-route-matrix.test.ts`
+- Create/Modify Tests: `Projek/tests/e2e/v2-branch-kcp-layout.spec.ts`, `Projek/tests/e2e/responsive-matrix.spec.ts`, `Projek/tests/integration/security-route-matrix.test.ts`
 
-- [ ] **Step 1: Perbarui `prisma/seed.ts` dengan struktur 1 KP + 2 Cabang + 2 KCP, akun uji 10 peran, dan foto contoh dummy WebP (idempoten)**
+- [ ] **Step 0: Ambil screenshot baseline desktop (`1366×768` & `1920×1080`) SEBELUM mengubah layout**
+  Ambil screenshot baseline untuk `/login`, `/`, `/assets`, `/assets/[id]`, `/requests`, `/maintenance`, `/reports`, `/master`, `/audit-logs`, dan `/scan` pada viewport `1366×768` dan `1920×1080` agar dapat dibandingkan setelah implementasi.
+
+- [ ] **Step 1: Perbarui `prisma/seed.ts` dengan struktur 1 KP + 2 Cabang + 2 KCP, akun uji 10 peran, dan foto contoh dummy WebP sintetis (idempoten)**
   Verifikasi `bun test tests/integration/db-guards.test.ts` tetap hijau (idempotensi seed & produksi guard).
 
-- [ ] **Step 2: Bangun `PageContainer`, `PageHeader`, `SummaryStatGrid`, `PaginationBar` dan seragamkan seluruh halaman termasuk `/assets` & `/reports`**
-  Pastikan pada viewport `1366×768` dan layar HP `375×812`: header & kontainer konsisten dengan halaman lain, filter ringkas/lipat, kartu ringkasan horizontal, tabel terpaginasi dengan header sticky, dan laporan dalam tab tanpa penumpukan vertikal.
+- [ ] **Step 2: Bangun `PageContainer`, `PageHeader`, `SummaryStatGrid`, `PaginationBar`, seragamkan `/assets` & `/reports`, dan terapkan responsif otomatis (a–g) tanpa mengubah desain desktop**
+  Pastikan: mobile-first breakpoint fluid (`sm`/`md`/`lg`/`xl`), safe-area HP, drawer keyboard+`Esc`+tap luar, tabel tidak menggeser halaman (`scrollWidth <= clientWidth`), susunan 1 kol HP / 2 kol tablet / penuh desktop, target sentuh ≥44×44px, font input ≥16px di HP (anti auto-zoom iOS), optimasi `/scan` & `/scan/[qrToken]` di HP, serta `@media print` & ekspor PDF/Excel tidak berubah.
 
-- [ ] **Step 3: Perbarui matriks keamanan rute (`security-route-matrix.test.ts`) dan tulis Playwright E2E `tests/e2e/v2-branch-kcp-layout.spec.ts`**
+- [ ] **Step 3: Perbarui matriks keamanan rute (`security-route-matrix.test.ts`) dan tulis Playwright E2E (`v2-branch-kcp-layout.spec.ts` & `responsive-matrix.spec.ts`)**
   E2E memverifikasi:
-  1. Layout & responsivitas `/assets` dan `/reports` pada `1366×768` dan `375×812` (tidak ada horizontal overflow, tab laporan aktif, paginasi & header sticky bekerja, panel filter bisa dilipat).
-  2. Isolasi antarcabang (`ADMIN_CABANG` `KC-BNA` tidak melihat aset/user/audit/ekspor milik `KC-LSM` maupun `KP`).
-  3. Batas hak `ADMIN_CABANG` & alur pergantian `KEPALA_CABANG` (`MENUNGGU_AKTIVASI` → aktivasi oleh `ADMIN_ASET`).
-  4. Alur persetujuan KCP 2 tahap (`STAF_KCP` → `KEPALA_KCP` → antrean `KASIE_UMUM` menampilkan nama Kepala KCP & Staf KCP → eksekusi `ADMIN_CABANG`).
-  5. Unggah foto aset & tampilan foto (serta placeholder pada aset tanpa foto) di `/scan/[qrToken]` publik tanpa membocorkan data sensitif.
+  1. Matriks 5 viewport (**`360×640`**, **`390×844`**, **`768×1024`**, **`1366×768`**, **`1920×1080`**) pada semua halaman utama (`/login`, `/`, `/assets`, `/assets/[id]`, `/requests`, `/maintenance`, `/reports`, `/master`, `/audit-logs`, `/scan`, `/scan/[qrToken]`): tidak ada horizontal scroll halaman (`scrollWidth <= clientWidth`), menu navigasi/drawer dapat dibuka & ditutup (`Esc` / tap luar), aksi utama tiap halaman dapat diklik.
+  2. Perbandingan screenshot desktop (`1366×768` & `1920×1080`) pasca-perubahan terhadap baseline (memastikan tampilan desktop tidak berubah selain perbaikan layout panjang `/assets` & `/reports`).
+  3. Isolasi antarcabang (`ADMIN_CABANG` `KC-BNA` tidak melihat aset/user/audit/ekspor milik `KC-LSM` maupun `KP`).
+  4. Batas hak `ADMIN_CABANG` & alur pergantian `KEPALA_CABANG` (`MENUNGGU_AKTIVASI` → aktivasi oleh `ADMIN_ASET`).
+  5. Alur persetujuan KCP 2 tahap (`STAF_KCP` → `KEPALA_KCP` → antrean `KASIE_UMUM` menampilkan nama Kepala KCP & Staf KCP → eksekusi `ADMIN_CABANG`).
+  6. Unggah foto aset & tampilan foto (serta placeholder pada aset tanpa foto) di `/scan/[qrToken]` publik tanpa membocorkan data sensitif.
 
-- [ ] **Step 4: Jalankan seluruh suite verifikasi akhir (`typecheck`, `build`, unit, seluruh integrasi berurutan, dan seluruh E2E Playwright pada `asset_bank_test`)**
+- [ ] **Step 4: Jalankan seluruh suite verifikasi akhir (`typecheck`, `build`, unit, seluruh integrasi berurutan, dan seluruh E2E Playwright pada `asset_bank_test`) + review akhir terhadap dokumen desain & checklist deployment di README**
   Run:
   - `bun run typecheck` & `bun run build`
   - `bun test tests/unit`
@@ -649,5 +656,5 @@
   - `bun run test:e2e`
   Expected: 100% PASS, zero error.
 
-- [ ] **Step 5: Commit terpisah**
-  Commit `feat(ui): unify assets/reports layout with pagination and sticky headers, expand multi-branch/KCP seed with dummy photos, and add v2 E2E suite`.
+- [ ] **Step 5: Commit terpisah & Laporan Checkpoint Task 16**
+  Commit `feat(ui): unify assets/reports layout, add automatic responsive layout across 5 viewports, expand multi-branch/KCP seed with synthetic photos, and add v2 E2E suite`.

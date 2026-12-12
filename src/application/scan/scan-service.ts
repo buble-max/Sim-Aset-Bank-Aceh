@@ -40,15 +40,18 @@ export async function resolveAssetScan(
     return { found: false };
   }
 
-  // Unauthenticated path: query ONLY the minimal columns needed for the 5-field whitelist
+  // Unauthenticated path: query ONLY the minimal columns needed for the 5-field + photo whitelist
   if (!user) {
     const publicRow = await prismaClient.asset.findUnique({
       where: { qrToken },
       select: {
+        qrToken: true,
         assetCode: true,
         name: true,
         condition: true,
         status: true,
+        photoStorageKey: true,
+        photoUpdatedAt: true,
         category: { select: { name: true } },
       },
     });

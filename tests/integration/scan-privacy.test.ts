@@ -56,7 +56,9 @@ describe("Task 7 — Public 5-Field QR Scan, Anti-Enumeration & Rate Limit (asse
       "assetCode",
       "categoryName",
       "condition",
+      "hasPhoto",
       "name",
+      "photoUrl",
       "status",
     ]);
 
@@ -125,7 +127,9 @@ describe("Task 7 — Public 5-Field QR Scan, Anti-Enumeration & Rate Limit (asse
       "assetCode",
       "categoryName",
       "condition",
+      "hasPhoto",
       "name",
+      "photoUrl",
       "status",
     ]);
   });
@@ -278,7 +282,9 @@ describe("Task 7 — Public 5-Field QR Scan, Anti-Enumeration & Rate Limit (asse
       "assetCode",
       "categoryName",
       "condition",
+      "hasPhoto",
       "name",
+      "photoUrl",
       "status",
     ]);
     // Must never leak financial values, holder, location, unit, history, or internal ID
